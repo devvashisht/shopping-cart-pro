@@ -1,0 +1,77 @@
+
+<%- include("../partials/header") %>
+
+<section class="products-section">
+
+    <h1>Our Products</h1>
+
+    <p class="section-description">
+        Explore our latest products and add your
+        favourites to your shopping cart.
+    </p>
+
+    <% if (products.length === 0) { %>
+
+        <p>No products available right now.</p>
+
+    <% } else { %>
+
+        <div class="product-grid">
+
+            <% products.forEach(product => { %>
+
+                <div class="product-card">
+
+                    <img
+                        src="<%= product.image %>"
+                        alt="<%= product.name %>"
+                        class="product-image"
+                    >
+
+                    <div class="product-details">
+
+                        <h3><%= product.name %></h3>
+
+                        <p class="product-description">
+                            <%= product.description %>
+                        </p>
+
+                        <h3 class="product-price">
+                            ₹<%= product.price %>
+                        </h3>
+
+                        <p class="stock">
+                            Available stock:
+                            <%= product.stock %>
+                        </p>
+
+                        <button
+                            class="add-to-cart-btn"
+                            data-product-id="<%= product._id %>"
+                            <%= product.stock === 0 ? "disabled" : "" %>
+                        >
+                            <%= product.stock === 0
+                                ? "Out of Stock"
+                                : "Add to Cart" %>
+                        </button>
+
+                        <p
+                            class="cart-message"
+                            id="message-<%= product._id %>"
+                        ></p>
+
+                    </div>
+
+                </div>
+
+            <% }) %>
+
+        </div>
+
+    <% } %>
+
+</section>
+
+<script src="/js/products.js"></script>
+
+<%- include("../partials/footer") %>

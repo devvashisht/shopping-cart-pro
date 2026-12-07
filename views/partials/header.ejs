@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title><%= title %></title>
+
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<body>
+
+    <header>
+        <nav>
+            <h2>My Shopping Store</h2>
+
+            <div>
+                <a href="/products">Products</a>
+                <a href="/cart">
+                    Cart
+                    <span id="cart-count" class="cart-count" hidden></span>
+                </a>
+                <a href="/login" data-auth="guest">Login</a>
+                <a href="/register" data-auth="guest">Register</a>
+                <span class="nav-user" data-auth="user" hidden>
+                    Hi, <strong id="nav-user-name"></strong>
+                </span>
+                <a href="#" id="logout-link" data-auth="user" hidden>Logout</a>
+            </div>
+        </nav>
+    </header>
+
+    <!-- Runs before page scripts: clears an expired token, sets up the nav -->
+    <script src="/js/session.js"></script>
+
+    <main class="container">

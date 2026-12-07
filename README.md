@@ -1,0 +1,251 @@
+# Shopping Cart
+
+A shopping cart web app built with Node.js and Express. Users register and log in with JWT, browse products, add them to a cart stored in MongoDB, and change quantities or remove items. Every change to the cart is pushed over Socket.IO, so the cart total and the cart badge update live in all of the user's open tabs and devices.
+
+## Features
+
+- **Authentication:** registration and login with bcrypt-hashed passwords and a signed JWT. Cart API routes are protected by authentication middleware.
+- **Product list:** each product shows its name, image, price, description and available stock. Each has an **Add to Cart** button, which is disabled when the product is out of stock.
+- **Cart:** a table with Item, Quantity (− n +), Price and Actions (×) columns, and the total in the bottom-right corner.
+- **Stock checks:** adding or increasing an item can't exceed the product's stock. Decreasing an item to 0 removes it.
+- **Persistent carts:** one cart per user is stored in MongoDB, so the cart survives logouts and server restarts.
+- **Real-time updates:** after any cart change, the server emits `cart:updated` to that user's private Socket.IO room. The cart page and the nav badge update without a reload.
+- **EJS frontend:** server-rendered pages with small browser scripts that call the JSON API.
+
+## Tech stack
+
+| Layer | Technology |
+|-------|------------|
+| Runtime | Node.js 20.19 or newer (CommonJS) |
+| Web framework | Express 5 |
+| Database | MongoDB with Mongoose 9 |
+| Authentication | jsonwebtoken (HS256), bcrypt |
+| Real-time | Socket.IO 4 |
+| Views | EJS |
+| API tests | Jest, Supertest, mongodb-memory-server |
+| End-to-end test | playwright-core, driving the installed Google Chrome |
+| Development | nodemon |
+
+## Prerequisites
+
+- Node.js 20.19 or newer, and npm
+- A MongoDB database: a local `mongod` or a MongoDB Atlas cluster
+- Google Chrome, only if you run the end-to-end test
+
+## Getting started
+
+Run every command from the `shopping-cart/` folder. The app loads `.env` from the current working directory.
+
+### 1. Install dependencies
+
+```bash
+npm install
+```
+
+### 2. Create `.env`
+
+Copy the example file and fill in your values:
+
+```bash
+cp .env.example .env
+```
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `MONGO_URI` | yes | | MongoDB connection string, e.g. `mongodb://127.0.0.1:27017/shopping-cart` |
+| `JWT_SECRET` | yes | | Long random string used to sign tokens |
+| `JWT_EXPIRES_IN` | no | `1h` | Token lifetime, in [`ms`](https://github.com/vercel/ms) format such as `1h` or `7d` |
+| `PORT` | no | `3000` | HTTP port |
+
+One way to generate a secret:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
+
+The server won't start without `MONGO_URI` and `JWT_SECRET`, and it exits if it can't connect to MongoDB. Never commit `.env`.
+
+### 3. Seed sample products
+
+```bash
+node seedProduct.js
+```
+
+> **Warning: this is destructive.** It **deletes every product** in the database, then inserts four samples (Wireless Mouse, Mechanical Keyboard, Headphones, USB Hub). Each run gives the products new IDs, so items already in users' carts no longer match a product and are removed the next time those carts load. Users are not affected.
+
+The sample images are loaded from `placehold.co`, so they need an internet connection.
+
+### 4. Run the app
+
+```bash
+npm run dev     # development, restarts on file changes (nodemon)
+npm start       # plain node
+```
+
+Open http://localhost:3000/products, register at `/register`, log in at `/login`, then add products to your cart. To see the real-time updates, open `/cart` in a second tab or browser window while you add products from the first.
+
+## Pages
+
+| Path | Page |
+|------|------|
+| `/products` | Product list with Add to Cart buttons |
+| `/cart` | Cart table with live total |
+| `/login`, `/register` | Authentication forms |
+| `/` | Redirects to `/products` |
+
+The browser stores the JWT and the user in `localStorage` and sends the token with each API request. When logged in, the nav shows "Hi, <name>" and Logout; otherwise it shows Login and Register. If the API answers 401, or the socket rejects the token (for example because it expired), the browser clears the stored session and redirects to `/login` with a "session has expired" message. A token whose expiry time has already passed is cleared as soon as any page loads.
+
+## API
+
+All responses are JSON in the form `{ success, message?, data? }`. Login and register return `user` (and login also returns `token`) instead of `data`. Authenticated routes need this header:
+
+```
+Authorization: Bearer <token>
+```
+
+| Method | Path | Auth | Body | Description |
+|--------|------|------|------|-------------|
+| GET | `/api/health` | none | | `{ "success": true, "message": "Shopping Cart API is running" }` |
+| POST | `/api/auth/register` | none | `{ name, email, password }` | Create a `customer` account. The password must be at least 8 characters. Returns 201, or 409 if the email is taken. |
+| POST | `/api/auth/login` | none | `{ email, password }` | Returns `{ token, user }`, or 401 for wrong credentials. |
+| GET | `/api/users/profile` | user | | The logged-in user |
+| GET | `/api/users/admin` | admin | | Example route restricted by role (403 for customers) |
+| GET | `/api/products` | none | | All products, newest first |
+| GET | `/api/products/:id` | none | | One product. Returns 400 for an invalid ID and 404 if it doesn't exist. |
+| GET | `/api/cart` | user | | The user's cart summary |
+| POST | `/api/cart/add` | user | `{ productId, quantity? }` | Add a product. `quantity` defaults to 1 and must be a positive integer. |
+| PATCH | `/api/cart/items/:productId` | user | `{ action: "increase" \| "decrease" }` | Change the quantity by 1. Decreasing to 0 removes the item. |
+| DELETE | `/api/cart/items/:productId` | user | | Remove the item |
+
+Every cart endpoint returns the same **cart summary** in `data`:
+
+```json
+{
+  "items": [
+    {
+      "product": { "_id": "…", "name": "Mechanical Keyboard", "image": "…", "price": 2499, "stock": 15, "description": "…" },
+      "quantity": 2,
+      "subtotal": 4998
+    }
+  ],
+  "totalItems": 2,
+  "totalPrice": 4998
+}
+```
+
+Prices are in Indian rupees (INR).
+
+Error status codes:
+
+- **400:** invalid input, an invalid ID, or not enough stock
+- **401:** missing, invalid or expired token
+- **403:** wrong role
+- **404:** product or cart item not found
+- **500:** unexpected server error
+
+### Example with curl
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:3000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"you@example.com","password":"password123"}' | node -pe "JSON.parse(require('fs').readFileSync(0)).token")
+
+curl -s -X POST http://localhost:3000/api/cart/add \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"productId":"<id from /api/products>"}'
+```
+
+## Real-time updates (Socket.IO)
+
+1. **Connect.** Every page loads `public/js/cart-live.js` from the footer. If the browser has a token, it connects with `io({ auth: { token } })`.
+2. **Authenticate.** The server verifies the JWT in the handshake and rejects the connection if the token is missing or invalid. It then puts the socket in a private room named `user:<userId>`.
+3. **Initial state.** On connect, the server immediately emits `cart:updated` with the user's current cart summary, so the badge is correct on page load.
+4. **Changes.** After a successful add, increase, decrease or remove, the cart controller emits `cart:updated` with the new summary to `user:<userId>`. Every tab and device of that user receives it. Other users don't.
+5. **Rendering.** `cart-live.js` updates the nav badge (`#cart-count`) and re-dispatches the summary as a browser `cart:updated` event. On `/cart`, `cart.js` listens for that event and redraws the table and total.
+
+| Event | Direction | Payload |
+|-------|-----------|---------|
+| `cart:updated` | server → client | Cart summary (same shape as the API's `data`) |
+
+The tab that made the change also renders straight from the HTTP response, so it updates even if its socket is disconnected.
+
+## Testing
+
+### API tests (Jest + Supertest)
+
+```bash
+npm test
+```
+
+These 111 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 100 MB), and later runs take a few seconds.
+
+| File | Covers |
+|------|--------|
+| `tests/auth.test.js` | Register and login: success, password hashing, email normalisation, missing or invalid fields, short passwords, duplicate emails, wrong credentials, the token's subject, algorithm and expiry |
+| `tests/authMiddleware.test.js` | 401 for missing, malformed, expired, wrongly signed, `alg: none` and HS512 tokens, and for deleted users; 403 for a customer on the admin route; 401 on every cart route without a token |
+| `tests/products.test.js` | Product list (empty, newest first, public) and product detail (found, 404, invalid ID) |
+| `tests/pages.test.js` | `/` redirect, `/api/health`, product list page contents and HTML escaping, the other pages render, nav markup, removed test pages return 404 |
+| `tests/cart.test.js` | Every cart route: totals and subtotals, merging lines, stock limits, invalid quantities and IDs, missing carts and items, deleted products, separate carts per user, and the `cart:updated` emit after each change (with a fake `io`) |
+
+### End-to-end browser test
+
+```bash
+npm run dev            # in one terminal
+npm run test:e2e       # in another
+```
+
+`e2e/cart-flow.js` drives the installed Google Chrome. It:
+
+1. registers a new `e2e-<timestamp>@example.com` user and logs in
+2. opens a second tab on `/cart`
+3. adds the first in-stock product
+4. checks that the second tab and the nav badge update live
+5. increases, decreases and removes the item, checking both tabs
+6. checks the nav shows the signed-in user
+7. swaps in a forged token and checks the browser is sent to login with the session cleared
+8. checks that `/` redirects to `/products`
+
+Options:
+
+- `HEADLESS=1` hides the browser.
+- `SLOW_MO=<ms>` changes the delay between steps (the default is 1000 when the browser is visible).
+- `BASE_URL` points the test at another server.
+
+On failure it saves `e2e/failure.png`. The test needs seeded products, and each run leaves its test user in the database.
+
+## Project structure
+
+```
+shopping-cart/
+├── server.js               Entry point: loads .env, attaches Socket.IO, connects to MongoDB, listens
+├── app.js                  Express app (middleware, views, routes, error handlers); importable by tests
+├── socket.js               Socket.IO setup: JWT handshake, per-user rooms
+├── seedProduct.js          Replaces all products with 4 samples (destructive)
+├── config/db.js            Mongoose connection
+├── models/                 User, Product, Cart (one per user)
+├── controllers/            auth, product and cart logic
+├── routes/                 API routes and EJS page routes
+├── middleware/             authenticateUser, authorizeRoles
+├── utils/cartSummary.js    Builds the cart summary used by the API and sockets
+├── views/                  EJS pages and header/footer partials
+├── public/css, public/js   Styles and one browser script per page; cart-live.js holds the socket
+├── tests/                  Jest + Supertest API tests and their helpers
+├── e2e/cart-flow.js        Browser end-to-end test
+└── demo/                   Standalone bcrypt and JWT examples, not used by the app
+```
+
+## Known limitations
+
+- **Stock is not reserved.** It is checked when adding or increasing, but never decremented. Two users can each add the last unit, and nothing is decremented at checkout because there is no checkout step.
+- **Pages aren't protected on the server.** The token lives in `localStorage`, so the server can't tell who is viewing `/cart` or `/products`. Only the API is protected. A logged-out visitor sees a "please login" message rather than a redirect.
+- **Tokens can be read by scripts.** Keeping the JWT in `localStorage` exposes it to any script running on the page. An `httpOnly` cookie would be safer.
+- **No refresh tokens.** Tokens expire after `JWT_EXPIRES_IN` (1 hour by default). The user is then sent to the login page and has to log in again.
+- **No way to create admins.** New users always get the `customer` role, and no route creates an admin. `/api/users/admin` only demonstrates role checks.
+- **Socket.IO CORS is open.** It allows any origin (`*`). Connections still need a valid JWT.
+- **Reseeding clears carts.** Running `node seedProduct.js` changes product IDs, which empties existing carts.
+- **Images need the internet.** The sample product images come from `placehold.co`.
+- **No socket tests yet.** The API tests check that each cart change emits `cart:updated` using a fake `io`. The real Socket.IO handshake is only exercised by the browser e2e test.
+
+## Submitting
+
+Upload the project **without** `node_modules/` and **without** `.env`. Both are listed in `.gitignore`. Reviewers recreate them with `npm install` and their own `.env` from `.env.example`.

@@ -1,0 +1,107 @@
+# CLAUDE.md
+
+Shopping cart app: Express 5, MongoDB (Mongoose), JWT auth with bcrypt, EJS views, Socket.IO, CommonJS.
+
+## Purpose of this repo
+
+A learning project: the shopping cart from `c:\project\nodejsBasic\shopping-cart` (tag `baseline` here) is being made production-ready and distributed, one topic per week. Never edit the original in `nodejsBasic`; it is the reference.
+
+- `ROADMAP.md` lists the phases, the checklist and the known problems in the baseline. Read it at the start of each session and tick items off as they are done.
+- `docs/weeks/week-NN-<topic>.md` holds each week's goal, changes and what was learned. Read the latest one to see where things stand, and update it as work progresses.
+- Work on a branch per week (`week-NN-<topic>`), merge to `main` when tests pass, tag `week-NN`; tag `phase-N` at the end of each phase.
+- The user is learning: explain the why behind each change, prefer small steps they can run and observe, and add a test for each fix.
+
+## Commands
+
+```
+npm install
+node seedProduct.js   # DESTRUCTIVE: deletes all products, then inserts 4 samples
+npm run dev           # nodemon
+npm start             # node
+npm test              # Jest + Supertest API tests on an in-memory MongoDB
+npm run test:e2e      # browser flow test; needs the server running
+```
+
+Run these from this folder, since `dotenv` loads `.env` from the current working directory. There is no linter.
+
+`npm test` never reads `.env`. `tests/globalSetup.js` starts one mongodb-memory-server for the run; each test file gets its own database through `tests/helpers/db.js` and is cleared after every test. `tests/setupEnv.js` sets a test `JWT_SECRET`. `tests/helpers/factory.js` creates users (with tokens signed like `loginUser`) and products directly in the database. Jest only looks in `tests/`, so `e2e/` is not picked up.
+
+The test helper passes `runtimeAdapters: { os }` to `mongoose.connect`. Without it, the MongoDB driver's dynamic `import("os")` fails under Jest and the handshake is rejected with "Missing required sub-document 'driver'". Keep it when changing the connection code.
+
+`e2e/cart-flow.js` uses `playwright-core` to drive the installed Google Chrome (`channel: "chrome"`; no browser download). It registers a new `e2e-<timestamp>@example.com` user on every run, logs in, opens a second tab on `/cart`, adds the first in-stock product, then increases, decreases and removes it in the cart, checking that the second tab and the nav badge update live. Set `HEADLESS=1` to hide the window, `SLOW_MO=<ms>` to change the delay between steps and `BASE_URL` to test another server. When it fails, it saves `e2e/failure.png`, which is gitignored.
+
+## Environment
+
+Copy `.env.example` to `.env`. Never print or commit `.env` values.
+
+| Variable | Required | Default |
+|----------|----------|---------|
+| `MONGO_URI` | yes | |
+| `JWT_SECRET` | yes | |
+| `JWT_EXPIRES_IN` | no | `1h` |
+| `PORT` | no | `3000` |
+
+A reachable MongoDB is required; the server exits if the connection fails.
+
+## Architecture
+
+- `app.js` - Express app: middleware, views, route mounting, 404 and error handlers. Exported without listening or connecting to MongoDB, so tests can import it
+- `socket.js` - `initSocket(httpServer)`: Socket.IO JWT handshake, `user:<id>` rooms, initial `cart:updated`
+- `server.js` - entry point: loads `.env`, checks required variables, attaches Socket.IO and `app.set("io", io)`, connects to MongoDB, listens
+- `config/db.js` - Mongoose connection
+- `models/` - `User`, `Product`, `Cart` (one cart per user)
+- `routes/`, `controllers/` - API; page routes in `routes/pageRoutes.js` query models directly
+- `utils/cartSummary.js` - `getCartSummary(userId)`: the cart shape every cart endpoint and socket event uses
+- `middleware/authMiddleware.js` - `authenticateUser`, `authorizeRoles(...roles)`
+- `views/` - EJS pages wrapped by `partials/header` and `partials/footer`
+- `public/js/` - one browser script per feature; `cart-live.js` (loaded by the footer on every page) holds the socket
+- `demo/` - standalone bcrypt and JWT examples, not used by the app
+
+## Routes
+
+| Method | Path | Auth |
+|--------|------|------|
+| POST | `/api/auth/register`, `/api/auth/login` | none |
+| GET | `/api/users/profile` | user |
+| GET | `/api/users/admin` | admin |
+| GET | `/api/products`, `/api/products/:id` | none |
+| GET | `/api/cart` | user |
+| POST | `/api/cart/add` | user; `{ productId, quantity? }` |
+| PATCH | `/api/cart/items/:productId` | user; `{ action: "increase" \| "decrease" }` |
+| DELETE | `/api/cart/items/:productId` | user |
+
+Pages: `/products`, `/cart`, `/login`, `/register`. `/` redirects to `/products`; `GET /api/health` returns a JSON status message.
+
+## Auth
+
+- The user ID is stored in the JWT `sub` claim, signed and verified with HS256.
+- HTTP requests send `Authorization: Bearer <token>`. Sockets send `auth: { token }` and join the room `user:<id>`.
+
+## Real-time updates
+
+- After add, update or remove, the controller emits `cart:updated` with the cart summary to `user:<id>` through `req.app.get("io")`. Each socket also gets one `cart:updated` on connect.
+- `cart-live.js` updates the nav badge `#cart-count` and re-dispatches the summary as a `window` `cart:updated` event; `cart.js` listens and calls `renderCart`. Page scripts load before the footer, so their listeners exist first.
+- Browser scripts are classic scripts sharing one global scope (`cart.js` has a top-level `const token`), so keep new shared scripts inside an IIFE.
+- The browser keeps `token` and `user` in `localStorage`, so page routes cannot know who is logged in.
+- `public/js/session.js` is loaded by the header right after the nav, before page scripts. It clears a token whose `exp` has passed, shows `[data-auth="user"]` or `[data-auth="guest"]` nav items (with the name in `#nav-user-name`), and exposes `window.Session.handleUnauthorized()`.
+- Page scripts call `window.Session.handleUnauthorized()` on any 401, and `cart-live.js` calls it when the socket rejects the token. It clears the session and redirects to `/login?expired=1` (not on `/login` or `/register`), where `auth.js` shows "Your session has expired".
+- `User.password` has `select: false`; use `.select("+password")` only to verify credentials.
+- New users get the `customer` role. No route creates an admin.
+
+## Conventions
+
+- Controllers are `async (req, res, next)`, return `{ success, message?, data? }` (auth returns `user` and `token`), and pass unexpected errors to `next(error)`.
+- Validate input and ObjectIds before querying.
+- Read the body as `req.body || {}`: Express 5 leaves `req.body` undefined when no JSON body is sent, and destructuring it directly returns 500 instead of 400.
+- Build dynamic DOM with `textContent` and `createElement`; use `<%= %>` in views.
+- Prices are in INR.
+- 4-space indentation, double quotes, semicolons.
+- Without `server.js`, `req.app.get("io")` is unset; controllers skip the emit in that case, so `app.js` works on its own.
+
+## Gotchas
+
+- All cart endpoints return `data: { items (with subtotal), totalItems, totalPrice }`; the cart page renders straight from the response.
+- Stock is checked when adding or increasing, but never reserved or decremented.
+- `getCartSummary` removes items whose product was deleted. Reseeding changes product IDs, so it empties existing carts this way.
+- Socket.IO CORS allows any origin (`*`).
+- `socket.io-client` is listed in dependencies but the browser loads the client from `/socket.io/socket.io.js`.

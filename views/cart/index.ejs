@@ -1,0 +1,38 @@
+
+<%- include("../partials/header") %>
+
+<section class="cart-section">
+
+    <h1>Your Shopping Cart</h1>
+
+    <p class="section-description">
+        Review your selected products.
+    </p>
+
+    <div id="cart-message"></div>
+
+    <!-- Cart table (Item, Quantity, Price, Actions) is rendered here by cart.js -->
+    <div id="cart-items" class="cart-table-wrapper">
+
+        <p>Loading your cart...</p>
+
+    </div>
+
+    <!-- Cart total, bottom-right under the table -->
+    <div id="cart-summary" class="cart-summary">
+
+        <span class="cart-summary-items">
+            Items: <strong id="total-items">0</strong>
+        </span>
+
+        <strong class="cart-total">
+            Total: <span id="total-price">₹0</span>
+        </strong>
+
+    </div>
+
+</section>
+
+<script src="/js/cart.js"></script>
+
+<%- include("../partials/footer") %>
