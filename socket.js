@@ -6,6 +6,7 @@
 const { Server } = require("socket.io");
 const jwt = require("jsonwebtoken");
 
+const config = require("./config");
 const { getCartSummary } = require("./utils/cartSummary");
 
 function initSocket(httpServer) {
@@ -25,7 +26,7 @@ function initSocket(httpServer) {
                 return next(new Error("Authentication token missing"));
             }
 
-            const decoded = jwt.verify(token, process.env.JWT_SECRET, {
+            const decoded = jwt.verify(token, config.jwt.secret, {
                 algorithms: ["HS256"]
             });
 

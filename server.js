@@ -3,18 +3,23 @@
 
 require("dotenv").config();
 
+// Validate the environment before anything else loads, and exit with a
+// readable list of problems (no stack trace) if it is wrong
+let config;
+try {
+    config = require("./config");
+} catch (error) {
+    console.error(error.message);
+    process.exit(1);
+}
+
 const http = require("http");
 
 const app = require("./app");
 const initSocket = require("./socket");
 const connectDB = require("./config/db");
 
-// Validate environment variables
-if (!process.env.MONGO_URI || !process.env.JWT_SECRET) {
-    throw new Error("MONGO_URI and JWT_SECRET are required");
-}
-
-const PORT = process.env.PORT || 3000;
+const PORT = config.port;
 
 const server = http.createServer(app);
 

@@ -24,7 +24,7 @@ npm run test:e2e      # browser flow test; needs the server running
 
 Run these from this folder, since `dotenv` loads `.env` from the current working directory. There is no linter.
 
-`npm test` never reads `.env`. `tests/globalSetup.js` starts one mongodb-memory-server for the run; each test file gets its own database through `tests/helpers/db.js` and is cleared after every test. `tests/setupEnv.js` sets a test `JWT_SECRET`. `tests/helpers/factory.js` creates users (with tokens signed like `loginUser`) and products directly in the database. Jest only looks in `tests/`, so `e2e/` is not picked up.
+`npm test` never reads `.env`. `tests/globalSetup.js` starts one mongodb-memory-server for the run; each test file gets its own database through `tests/helpers/db.js` and is cleared after every test. `tests/setupEnv.js` sets a test `JWT_SECRET` and a placeholder `MONGO_URI` (never connected to). `tests/helpers/factory.js` creates users (with tokens signed like `loginUser`) and products directly in the database. Jest only looks in `tests/`, so `e2e/` is not picked up.
 
 The test helper passes `runtimeAdapters: { os }` to `mongoose.connect`. Without it, the MongoDB driver's dynamic `import("os")` fails under Jest and the handshake is rejected with "Missing required sub-document 'driver'". Keep it when changing the connection code.
 
@@ -40,6 +40,9 @@ Copy `.env.example` to `.env`. Never print or commit `.env` values.
 | `JWT_SECRET` | yes | |
 | `JWT_EXPIRES_IN` | no | `1h` |
 | `PORT` | no | `3000` |
+| `NODE_ENV` | no | `development` (`test`, `production`) |
+
+`config/env.js` validates these with `zod` (`PORT` 1-65535, `MONGO_URI` starts with `mongodb://` or `mongodb+srv://`, `JWT_EXPIRES_IN` needs a unit like `15m`, `JWT_SECRET` 32+ characters in production). Read settings from `require("./config")`, never `process.env`. `server.js` prints every problem and exits with code 1 when validation fails.
 
 A reachable MongoDB is required; the server exits if the connection fails.
 
@@ -47,7 +50,8 @@ A reachable MongoDB is required; the server exits if the connection fails.
 
 - `app.js` - Express app: middleware, views, route mounting, 404 and error handlers. Exported without listening or connecting to MongoDB, so tests can import it
 - `socket.js` - `initSocket(httpServer)`: Socket.IO JWT handshake, `user:<id>` rooms, initial `cart:updated`
-- `server.js` - entry point: loads `.env`, checks required variables, attaches Socket.IO and `app.set("io", io)`, connects to MongoDB, listens
+- `config/index.js` - the validated, frozen config (`parseEnv(process.env)` from `config/env.js`)
+- `server.js` - entry point: loads `.env`, validates config, attaches Socket.IO and `app.set("io", io)`, connects to MongoDB, listens
 - `config/db.js` - Mongoose connection
 - `models/` - `User`, `Product`, `Cart` (one cart per user)
 - `routes/`, `controllers/` - API; page routes in `routes/pageRoutes.js` query models directly

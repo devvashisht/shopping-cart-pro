@@ -1,6 +1,7 @@
 
 const jwt = require("jsonwebtoken");
 
+const config = require("../config");
 const User = require("../models/User");
 
 async function authenticateUser(req, res, next) {
@@ -21,7 +22,7 @@ async function authenticateUser(req, res, next) {
         // Verify JWT
         const decoded = jwt.verify(
             token,
-            process.env.JWT_SECRET,
+            config.jwt.secret,
             {
                 algorithms: ["HS256"]
             }

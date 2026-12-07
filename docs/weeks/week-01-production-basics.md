@@ -17,11 +17,23 @@ Harden the single-server app before scaling it: config, logging, security header
 
 ## What changed
 
-_(fill in as we go)_
+### 1. Env validation and config module
+
+- `config/env.js`: `parseEnv(env)` validates with `zod` and returns a frozen `{ env, isProduction, port, mongoUri, jwt: { secret, expiresIn } }`, or throws one error listing every problem.
+- `config/index.js`: `parseEnv(process.env)`, required everywhere instead of reading `process.env` directly (`server.js`, `socket.js`, `config/db.js`, `authController`, `authMiddleware`).
+- `server.js` prints the problem list and exits with code 1 when config is invalid.
+- New `NODE_ENV` (`development` default). In `production`, `JWT_SECRET` must be 32+ characters.
+- `tests/config.test.js` (12 tests); `tests/setupEnv.js` sets a placeholder `MONGO_URI`.
 
 ## What I learned
 
-_(fill in as we go)_
+- **Fail fast:** a typo in `PORT` or a missing secret should stop the deploy at boot, not surface as a 500 on the first login an hour later.
+- **Env values are always strings.** `PORT=abc` used to pass `process.env.PORT || 3000` and crash in `listen`; `z.coerce.number()` converts and checks it.
+- **One place for defaults.** `JWT_EXPIRES_IN || "1h"` lived in the controller; now every default is in the schema.
+- **`jsonwebtoken` reads `"3600"` as 3600 *milliseconds*.** The schema requires a unit (`15m`, `1h`).
+- **Never echo values in config errors:** the variable might be a secret and logs get shipped elsewhere.
+- **Per-environment rules:** a short secret is fine locally, refused in production (`superRefine`).
+- Keeping `parseEnv` pure (env passed in) makes it testable without touching `process.env`.
 
 ## Open questions
 

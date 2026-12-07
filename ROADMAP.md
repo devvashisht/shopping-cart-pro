@@ -31,7 +31,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 
 ## Phase 1: Production basics on one server (weeks 1–2)
 
-- [ ] Validate env at startup (`zod` / `envalid`), config per environment
+- [x] Validate env at startup (`zod` / `envalid`), config per environment
 - [ ] Structured logging (`pino`, `pino-http`) with a request ID per request
 - [ ] Security headers with `helmet`, including CSP
 - [ ] Restrict CORS for Express and Socket.IO (fixes #9)

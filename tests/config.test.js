@@ -1,0 +1,70 @@
+
+// parseEnv is pure: it takes an env object and returns a frozen config,
+// or throws listing every problem at once. No process.env, no database.
+
+const { parseEnv } = require("../config/env");
+
+const validEnv = {
+    MONGO_URI: "mongodb://127.0.0.1:27017/shop",
+    JWT_SECRET: "dev-secret"
+};
+
+describe("parseEnv", () => {
+    test("applies defaults when optional variables are missing", () => {
+        const config = parseEnv(validEnv);
+
+        expect(config).toEqual({
+            env: "development",
+            isProduction: false,
+            port: 3000,
+            mongoUri: "mongodb://127.0.0.1:27017/shop",
+            jwt: { secret: "dev-secret", expiresIn: "1h" }
+        });
+    });
+
+    test("turns PORT from a string into a number", () => {
+        expect(parseEnv({ ...validEnv, PORT: "8080" }).port).toBe(8080);
+    });
+
+    test("accepts mongodb+srv URIs (Atlas)", () => {
+        const config = parseEnv({ ...validEnv, MONGO_URI: "mongodb+srv://cluster0.example.net/shop" });
+
+        expect(config.mongoUri).toBe("mongodb+srv://cluster0.example.net/shop");
+    });
+
+    test("reports every missing required variable in one error", () => {
+        expect(() => parseEnv({})).toThrow(/MONGO_URI[\s\S]*JWT_SECRET/);
+    });
+
+    test.each([
+        ["PORT", "abc"],
+        ["PORT", "70000"],
+        ["MONGO_URI", "localhost:27017/shop"],
+        ["NODE_ENV", "staging"],
+        // jsonwebtoken reads a unitless string as milliseconds: "3600" is 3.6 s
+        ["JWT_EXPIRES_IN", "3600"]
+    ])("rejects %s=%s", (name, value) => {
+        expect(() => parseEnv({ ...validEnv, [name]: value })).toThrow(name);
+    });
+
+    test("requires a 32+ character JWT_SECRET in production only", () => {
+        expect(() => parseEnv({ ...validEnv, NODE_ENV: "production" })).toThrow("JWT_SECRET");
+
+        const strong = "x".repeat(32);
+        expect(parseEnv({ ...validEnv, NODE_ENV: "production", JWT_SECRET: strong }).isProduction).toBe(true);
+    });
+
+    test("never puts the secret value in the error message", () => {
+        const secret = "short-but-very-secret";
+
+        expect(() => parseEnv({ ...validEnv, NODE_ENV: "production", JWT_SECRET: secret }))
+            .toThrow(expect.objectContaining({ message: expect.not.stringContaining(secret) }));
+    });
+
+    test("returns a frozen object so config can't be changed at runtime", () => {
+        const config = parseEnv(validEnv);
+
+        expect(Object.isFrozen(config)).toBe(true);
+        expect(Object.isFrozen(config.jwt)).toBe(true);
+    });
+});

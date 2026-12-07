@@ -2,6 +2,7 @@
 const User = require("../models/User");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
+const config = require("../config");
 
 // REGISTER USER
 async function registerUser(req, res, next) {
@@ -132,10 +133,10 @@ async function loginUser(req, res, next) {
         // Generate JWT
         const token = jwt.sign(
             {},
-            process.env.JWT_SECRET,
+            config.jwt.secret,
             {
                 subject: user._id.toString(),
-                expiresIn: process.env.JWT_EXPIRES_IN || "1h",
+                expiresIn: config.jwt.expiresIn,
                 algorithm: "HS256"
             }
         );
