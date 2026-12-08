@@ -8,6 +8,16 @@
 
 const { z } = require("zod");
 
+// A browser's Origin header is exactly scheme://host[:port]. Anything else
+// (a path, a trailing slash, "*") would never match, or match everything.
+function isOrigin(value) {
+    try {
+        return new URL(value).origin === value;
+    } catch {
+        return false;
+    }
+}
+
 const schema = z
     .object({
         NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -17,6 +27,17 @@ const schema = z
 
         // No default here: it depends on NODE_ENV (see parseEnv)
         LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).optional(),
+
+        // Other sites allowed to call the API and open sockets, comma-separated.
+        // Empty by default: the app's own pages are same-origin and need none.
+        CORS_ORIGINS: z
+            .string()
+            .default("")
+            .transform((value) => value.split(",").map((origin) => origin.trim()).filter(Boolean))
+            .refine(
+                (origins) => origins.every(isOrigin),
+                "must be comma-separated origins like https://shop.example.com (no path, no trailing slash, no *)"
+            ),
 
         MONGO_URI: z
             .string({ error: "is required" })
@@ -62,6 +83,7 @@ function parseEnv(source) {
         port: env.PORT,
         // Keep test output clean; set LOG_LEVEL=debug to see logs in a test run
         logLevel: env.LOG_LEVEL ?? (env.NODE_ENV === "test" ? "silent" : "info"),
+        corsOrigins: Object.freeze(env.CORS_ORIGINS),
         mongoUri: env.MONGO_URI,
         jwt: Object.freeze({
             secret: env.JWT_SECRET,

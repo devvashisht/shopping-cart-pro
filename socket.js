@@ -8,13 +8,31 @@ const jwt = require("jsonwebtoken");
 
 const config = require("./config");
 const logger = require("./utils/logger");
+const { isOriginAllowed } = require("./utils/origin");
 const { getCartSummary } = require("./utils/cartSummary");
 
 function initSocket(httpServer) {
     const io = new Server(httpServer, {
+        // CORS headers for the HTTP long-polling transport
         cors: {
-            origin: "*",
+            origin: [...config.corsOrigins],
             methods: ["GET", "POST"]
+        },
+
+        // Runs for every transport, including WebSocket, which browsers
+        // never apply CORS to: refuse pages from other sites outright
+        allowRequest(req, callback) {
+            const origin = req.headers.origin;
+            const allowed = isOriginAllowed(origin, {
+                host: req.headers.host,
+                allowlist: config.corsOrigins
+            });
+
+            if (!allowed) {
+                logger.warn({ origin }, "Socket connection from a disallowed origin refused");
+            }
+
+            callback(null, allowed);
         }
     });
 

@@ -12,11 +12,17 @@ const productRoutes = require("./routes/productRoutes");
 const cartRoutes = require("./routes/cartRoutes");
 const pageRoutes = require("./routes/pageRoutes");
 const requestLogger = require("./middleware/requestLogger");
+const { securityHeaders, corsPolicy } = require("./middleware/security");
 
 const app = express();
 
 // First, so every request (even a 404) gets an ID and a log line
 app.use(requestLogger);
+
+// Before any route, so every response (pages, API, static files, errors)
+// gets the headers, and CORS preflights are answered here
+app.use(securityHeaders);
+app.use(corsPolicy);
 
 // Built-in middleware
 app.use(express.json());

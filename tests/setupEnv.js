@@ -7,3 +7,5 @@
 process.env.MONGO_URI = "mongodb://127.0.0.1:1/unused-in-tests";
 process.env.JWT_SECRET = "test-secret-do-not-use-in-production";
 process.env.JWT_EXPIRES_IN = "1h";
+// One trusted cross-origin site, so tests can compare allowed vs rejected
+process.env.CORS_ORIGINS = "http://allowed.example";

@@ -18,6 +18,7 @@ describe("parseEnv", () => {
             isProduction: false,
             port: 3000,
             logLevel: "info",
+            corsOrigins: [],
             mongoUri: "mongodb://127.0.0.1:27017/shop",
             jwt: { secret: "dev-secret", expiresIn: "1h" }
         });
@@ -43,10 +44,24 @@ describe("parseEnv", () => {
         ["MONGO_URI", "localhost:27017/shop"],
         ["NODE_ENV", "staging"],
         ["LOG_LEVEL", "loud"],
+        ["CORS_ORIGINS", "*"],
+        ["CORS_ORIGINS", "https://shop.example.com/"],
+        ["CORS_ORIGINS", "https://shop.example.com/api"],
+        ["CORS_ORIGINS", "shop.example.com"],
         // jsonwebtoken reads a unitless string as milliseconds: "3600" is 3.6 s
         ["JWT_EXPIRES_IN", "3600"]
     ])("rejects %s=%s", (name, value) => {
         expect(() => parseEnv({ ...validEnv, [name]: value })).toThrow(name);
+    });
+
+    test("splits CORS_ORIGINS on commas and trims spaces", () => {
+        const config = parseEnv({
+            ...validEnv,
+            CORS_ORIGINS: "https://shop.example.com, http://localhost:5173"
+        });
+
+        expect(config.corsOrigins).toEqual(["https://shop.example.com", "http://localhost:5173"]);
+        expect(Object.isFrozen(config.corsOrigins)).toBe(true);
     });
 
     test("logs nothing under test unless LOG_LEVEL says otherwise", () => {

@@ -25,7 +25,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 | 6 | JWT in `localStorage` can be stolen by XSS | `public/js/auth.js` | 2 |
 | 7 | Logout doesn't invalidate the token | `public/js/logout.js` | 2 |
 | 8 | No rate limit on login (brute force) | `routes/authRoutes.js` | 1 |
-| 9 | Socket.IO CORS allows any origin (`*`) | `socket.js` | 1 |
+| 9 | ~~Socket.IO CORS allows any origin (`*`)~~ fixed in week 1 | `socket.js` | 1 |
 | 10 | `GET /api/products` returns everything, no pagination | `controllers/productController.js` | 3 |
 | 11 | No graceful shutdown: deploys cut off requests and sockets | `server.js` | 1 |
 
@@ -33,8 +33,8 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 
 - [x] Validate env at startup (`zod` / `envalid`), config per environment
 - [x] Structured logging (`pino`, `pino-http`) with a request ID per request
-- [ ] Security headers with `helmet`, including CSP
-- [ ] Restrict CORS for Express and Socket.IO (fixes #9)
+- [x] Security headers with `helmet`, including CSP
+- [x] Restrict CORS for Express and Socket.IO (fixes #9)
 - [ ] Rate limiting with `express-rate-limit`, strict on `/api/auth/*` (fixes #8)
 - [ ] Schema validation per route (`zod` / `joi`), NoSQL operator injection
 - [ ] Atomic cart updates with `findOneAndUpdate` / `$inc` / upsert (fixes #2, #3) + a concurrency test

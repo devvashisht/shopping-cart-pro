@@ -35,6 +35,17 @@ Harden the single-server app before scaling it: config, logging, security header
 - New `LOG_LEVEL` setting (default `info`, `silent` when `NODE_ENV=test`).
 - `tests/logging.test.js` (13 tests).
 
+### 3. Security headers and restricted CORS (fixes #9)
+
+- `middleware/security.js`, mounted right after the request logger:
+  - `helmet` with a strict CSP: `default-src`, `script-src`, `style-src`, `connect-src` are `'self'`; `img-src 'self' data: https:` (product images are external URLs); `frame-ancestors 'none'`; `object-src 'none'`. No `unsafe-inline` anywhere, since the views have no inline scripts or styles. Also `nosniff`, no `X-Powered-By`, and the rest of helmet's defaults.
+  - HSTS and `upgrade-insecure-requests` only when `NODE_ENV=production`.
+  - `cors` allowing only origins in the new `CORS_ORIGINS` setting (empty by default). It answers preflights for `Authorization` and `Content-Type` and exposes `X-Request-Id`.
+- `socket.js`: `origin: "*"` replaced by `CORS_ORIGINS`, plus `allowRequest`, which refuses any connection whose `Origin` is neither this server nor allowlisted, on every transport, and logs a warning.
+- `utils/origin.js`: `isOriginAllowed`, the shared rule.
+- `CORS_ORIGINS` is validated: each entry must be exactly `scheme://host[:port]`; `*`, paths and trailing slashes are rejected.
+- `tests/security.test.js` (19 tests: headers, CORS, preflights, the origin rule, and real Socket.IO clients over both transports). Checked in Chrome: no CSP violations on any page, and the e2e flow passes.
+
 ## What I learned
 
 - **Fail fast:** a typo in `PORT` or a missing secret should stop the deploy at boot, not surface as a 500 on the first login an hour later.
@@ -51,6 +62,13 @@ Harden the single-server app before scaling it: config, logging, security header
 - **Redact at the logger**, not at each call site: one forgotten `logger.info(req.headers)` would otherwise leak a token.
 - **Express strips a router's mount path from `req.url`** inside the router; `req.originalUrl` keeps it. The first version logged `GET / 401` for `/api/cart`, and a test now guards it.
 - `pino-pretty` runs in a worker thread; pino still flushes it before `process.exit`, so the fatal line before a failed startup isn't lost (checked by hand).
+- **CSP is the backstop for XSS.** Escaping output (`<%= %>`, `textContent`) is the first defence; if one place is missed, the browser still refuses to run an injected inline script. Inline code has to go for this to work, and this codebase already had none.
+- **CORS is enforced by the browser, not the server.** A request from a disallowed origin still reaches the server; the browser just hides the response from the other site's script. It protects reading data, not sending requests (that's CSRF, phase 2).
+- **Same-origin pages need no CORS at all.** The baseline's `origin: "*"` wasn't needed by our own pages; it only opened the door to other sites.
+- **Browsers never apply CORS to WebSockets.** Any website can open a WebSocket to any server; the browser sends `Origin` and leaves the check to the server. Socket.IO's `cors` option only covers its HTTP polling transport, so `allowRequest` checks `Origin` for every transport. Today the JWT in `auth` already stops a stranger's socket, but once the token moves to a cookie (phase 2), the browser would attach it automatically and this check is what stops Cross-Site WebSocket Hijacking.
+- **No `Origin` means not a browser page.** curl and Node clients can send any header anyway, so the origin check only protects browser users from other websites; authentication protects the server.
+- **HSTS belongs to production.** It tells browsers to use HTTPS for the host for a year; on plain-http localhost it does nothing useful and can confuse other local apps.
+- **Write the failing test first, and see it fail for the right reason.** Before the fix, the socket test showed an evil origin getting as far as the JWT check over both WebSocket and polling.
 
 ## Open questions
 
