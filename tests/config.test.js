@@ -19,6 +19,8 @@ describe("parseEnv", () => {
             port: 3000,
             logLevel: "info",
             corsOrigins: [],
+            trustProxy: 0,
+            rateLimit: { apiMax: 300, authMax: 10 },
             mongoUri: "mongodb://127.0.0.1:27017/shop",
             jwt: { secret: "dev-secret", expiresIn: "1h" }
         });
@@ -48,6 +50,10 @@ describe("parseEnv", () => {
         ["CORS_ORIGINS", "https://shop.example.com/"],
         ["CORS_ORIGINS", "https://shop.example.com/api"],
         ["CORS_ORIGINS", "shop.example.com"],
+        ["TRUST_PROXY", "true"],
+        ["TRUST_PROXY", "-1"],
+        ["RATE_LIMIT_AUTH_MAX", "0"],
+        ["RATE_LIMIT_API_MAX", "lots"],
         // jsonwebtoken reads a unitless string as milliseconds: "3600" is 3.6 s
         ["JWT_EXPIRES_IN", "3600"]
     ])("rejects %s=%s", (name, value) => {
@@ -62,6 +68,18 @@ describe("parseEnv", () => {
 
         expect(config.corsOrigins).toEqual(["https://shop.example.com", "http://localhost:5173"]);
         expect(Object.isFrozen(config.corsOrigins)).toBe(true);
+    });
+
+    test("reads proxy hops and rate limits as numbers", () => {
+        const config = parseEnv({
+            ...validEnv,
+            TRUST_PROXY: "1",
+            RATE_LIMIT_API_MAX: "1000",
+            RATE_LIMIT_AUTH_MAX: "5"
+        });
+
+        expect(config.trustProxy).toBe(1);
+        expect(config.rateLimit).toEqual({ apiMax: 1000, authMax: 5 });
     });
 
     test("logs nothing under test unless LOG_LEVEL says otherwise", () => {

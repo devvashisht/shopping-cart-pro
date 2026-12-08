@@ -9,3 +9,7 @@ process.env.JWT_SECRET = "test-secret-do-not-use-in-production";
 process.env.JWT_EXPIRES_IN = "1h";
 // One trusted cross-origin site, so tests can compare allowed vs rejected
 process.env.CORS_ORIGINS = "http://allowed.example";
+// Every Supertest request comes from 127.0.0.1, and auth.test.js makes many
+// failing requests on purpose. tests/rateLimit.test.js uses small limits.
+process.env.RATE_LIMIT_AUTH_MAX = "10000";
+process.env.RATE_LIMIT_API_MAX = "10000";

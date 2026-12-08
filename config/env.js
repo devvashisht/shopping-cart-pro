@@ -39,6 +39,15 @@ const schema = z
                 "must be comma-separated origins like https://shop.example.com (no path, no trailing slash, no *)"
             ),
 
+        // How many proxies (Nginx, a cloud load balancer) sit in front of the
+        // app. Express then takes the client IP from X-Forwarded-For. Leave 0
+        // without a proxy: anyone can send that header and fake their IP.
+        TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+
+        // Requests per IP per 15 minutes. Auth counts failed attempts only.
+        RATE_LIMIT_API_MAX: z.coerce.number().int().min(1).default(300),
+        RATE_LIMIT_AUTH_MAX: z.coerce.number().int().min(1).default(10),
+
         MONGO_URI: z
             .string({ error: "is required" })
             .regex(/^mongodb(\+srv)?:\/\//, "must start with mongodb:// or mongodb+srv://"),
@@ -84,6 +93,11 @@ function parseEnv(source) {
         // Keep test output clean; set LOG_LEVEL=debug to see logs in a test run
         logLevel: env.LOG_LEVEL ?? (env.NODE_ENV === "test" ? "silent" : "info"),
         corsOrigins: Object.freeze(env.CORS_ORIGINS),
+        trustProxy: env.TRUST_PROXY,
+        rateLimit: Object.freeze({
+            apiMax: env.RATE_LIMIT_API_MAX,
+            authMax: env.RATE_LIMIT_AUTH_MAX
+        }),
         mongoUri: env.MONGO_URI,
         jwt: Object.freeze({
             secret: env.JWT_SECRET,

@@ -24,10 +24,12 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 | 5 | A socket stays connected after its JWT expires (checked only at handshake) | `socket.js` | 2 |
 | 6 | JWT in `localStorage` can be stolen by XSS | `public/js/auth.js` | 2 |
 | 7 | Logout doesn't invalidate the token | `public/js/logout.js` | 2 |
-| 8 | No rate limit on login (brute force) | `routes/authRoutes.js` | 1 |
+| 8 | ~~No rate limit on login (brute force)~~ fixed in week 1 | `routes/authRoutes.js` | 1 |
 | 9 | ~~Socket.IO CORS allows any origin (`*`)~~ fixed in week 1 | `socket.js` | 1 |
 | 10 | `GET /api/products` returns everything, no pagination | `controllers/productController.js` | 3 |
 | 11 | No graceful shutdown: deploys cut off requests and sockets | `server.js` | 1 |
+| 12 | Rate-limit counters live in each process's memory: reset on restart, and N servers allow N× the attempts | `middleware/rateLimit.js` | 5 |
+| 13 | Auth limit is per IP only: many IPs (a botnet) can still guess one account's password | `middleware/rateLimit.js` | 2 |
 
 ## Phase 1: Production basics on one server (weeks 1–2)
 
@@ -35,7 +37,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 - [x] Structured logging (`pino`, `pino-http`) with a request ID per request
 - [x] Security headers with `helmet`, including CSP
 - [x] Restrict CORS for Express and Socket.IO (fixes #9)
-- [ ] Rate limiting with `express-rate-limit`, strict on `/api/auth/*` (fixes #8)
+- [x] Rate limiting with `express-rate-limit`, strict on `/api/auth/*` (fixes #8)
 - [ ] Schema validation per route (`zod` / `joi`), NoSQL operator injection
 - [ ] Atomic cart updates with `findOneAndUpdate` / `$inc` / upsert (fixes #2, #3) + a concurrency test
 - [ ] Graceful shutdown on `SIGTERM` (fixes #11)
@@ -48,7 +50,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 - [ ] Short-lived access token + rotating refresh token in an `httpOnly` `Secure` `SameSite` cookie (fixes #6)
 - [ ] CSRF protection once cookies are used
 - [ ] Token revocation / token version per user in Redis; real logout (fixes #7)
-- [ ] Email verification, password reset with one-time tokens, lockout after failed logins
+- [ ] Email verification, password reset with one-time tokens, lockout after failed logins (per account, fixes #13)
 - [ ] Admin product CRUD with role checks; ownership checks
 - [ ] Socket token expiry: re-check or disconnect when the token expires (fixes #5); rate-limit socket events
 - [ ] `npm audit`, Dependabot, secrets handling, HTTPS
@@ -77,6 +79,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 
 - [ ] Experiment: two instances on 3000 and 3001, show live updates break (#1)
 - [ ] Socket.IO `@socket.io/redis-adapter` (fixes #1) + sticky sessions
+- [ ] Rate limits in Redis (`rate-limit-redis`) so all instances share one count (fixes #12)
 - [ ] Nginx load balancer: round-robin, least-conn, ip-hash, TLS termination
 - [ ] PM2 cluster / Node `cluster`
 - [ ] MongoDB replica set read preference and write concern; sharding concepts

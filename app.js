@@ -13,8 +13,14 @@ const cartRoutes = require("./routes/cartRoutes");
 const pageRoutes = require("./routes/pageRoutes");
 const requestLogger = require("./middleware/requestLogger");
 const { securityHeaders, corsPolicy } = require("./middleware/security");
+const { createApiLimiter, createAuthLimiter } = require("./middleware/rateLimit");
+const config = require("./config");
 
 const app = express();
+
+// Number of proxies in front of the app; decides what req.ip is, and so
+// which client each rate limit applies to
+app.set("trust proxy", config.trustProxy);
 
 // First, so every request (even a 404) gets an ID and a log line
 app.use(requestLogger);
@@ -23,6 +29,19 @@ app.use(requestLogger);
 // gets the headers, and CORS preflights are answered here
 app.use(securityHeaders);
 app.use(corsPolicy);
+
+// Health check: before the rate limits, since load balancers poll it often
+app.get("/api/health", (req, res) => {
+    res.json({
+        success: true,
+        message: "Shopping Cart API is running"
+    });
+});
+
+// Before the body parsers, so a blocked request is refused before its body
+// is read. Pages and static files aren't limited.
+app.use("/api", createApiLimiter());
+app.use("/api/auth", createAuthLimiter());
 
 // Built-in middleware
 app.use(express.json());
@@ -35,14 +54,6 @@ app.set("views", path.join(__dirname, "views"));
 // The store opens on the product list
 app.get("/", (req, res) => {
     res.redirect("/products");
-});
-
-// Health check
-app.get("/api/health", (req, res) => {
-    res.json({
-        success: true,
-        message: "Shopping Cart API is running"
-    });
 });
 
 app.use(express.static(path.join(__dirname, "public")));

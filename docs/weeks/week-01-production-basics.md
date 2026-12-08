@@ -46,6 +46,17 @@ Harden the single-server app before scaling it: config, logging, security header
 - `CORS_ORIGINS` is validated: each entry must be exactly `scheme://host[:port]`; `*`, paths and trailing slashes are rejected.
 - `tests/security.test.js` (19 tests: headers, CORS, preflights, the origin rule, and real Socket.IO clients over both transports). Checked in Chrome: no CSP violations on any page, and the e2e flow passes.
 
+### 4. Rate limiting (fixes #8)
+
+- `middleware/rateLimit.js` (`express-rate-limit`), 15-minute window per IP:
+  - API limiter on `/api`: 300 requests (`RATE_LIMIT_API_MAX`).
+  - Auth limiter on `/api/auth`: 10 **failed** requests (`RATE_LIMIT_AUTH_MAX`, `skipSuccessfulRequests`), so correct logins never use up the allowance.
+  - 429 with `{ success: false, message }`, a `Retry-After` header, and standard `RateLimit` / `RateLimit-Policy` headers. The login page already shows the message.
+- Mounted in `app.js` after CORS (so preflights aren't counted) and before the body parsers (blocked requests aren't parsed). `/api/health`, pages and static files aren't limited.
+- New `TRUST_PROXY` setting (default `0`) sets Express's `trust proxy`, which decides `req.ip`.
+- Tests run with very high limits (`tests/setupEnv.js`); `tests/rateLimit.test.js` (9 tests) builds limiters with limits of 2-3 around the real auth routes. Checked live: 10 × 401, then 429 with `Retry-After: 899`.
+- New known problems in ROADMAP.md: #12 (in-memory counters, phase 5) and #13 (per-IP only, phase 2).
+
 ## What I learned
 
 - **Fail fast:** a typo in `PORT` or a missing secret should stop the deploy at boot, not surface as a 500 on the first login an hour later.
@@ -68,6 +79,11 @@ Harden the single-server app before scaling it: config, logging, security header
 - **Browsers never apply CORS to WebSockets.** Any website can open a WebSocket to any server; the browser sends `Origin` and leaves the check to the server. Socket.IO's `cors` option only covers its HTTP polling transport, so `allowRequest` checks `Origin` for every transport. Today the JWT in `auth` already stops a stranger's socket, but once the token moves to a cookie (phase 2), the browser would attach it automatically and this check is what stops Cross-Site WebSocket Hijacking.
 - **No `Origin` means not a browser page.** curl and Node clients can send any header anyway, so the origin check only protects browser users from other websites; authentication protects the server.
 - **HSTS belongs to production.** It tells browsers to use HTTPS for the host for a year; on plain-http localhost it does nothing useful and can confuse other local apps.
+- **Count failures, not attempts, on login.** `skipSuccessfulRequests` blocks password guessing while a whole office behind one IP can still log in.
+- **`req.ip` depends on `trust proxy`.** Behind a proxy without it, every client has the proxy's IP and shares one limit, so one attacker locks everyone out. With it but *no* proxy, `X-Forwarded-For` is just a header anyone can fake for a fresh limit each request. The setting must match the real number of proxies; both cases are tested.
+- **Where a middleware sits matters.** After CORS (preflights don't count), before body parsing (cheap rejection), after the health check (load balancers poll it constantly).
+- **An in-memory limiter is per process.** Fine for one server; with N servers an attacker gets N× the attempts. Shared state (Redis) is a phase 5 topic, like the socket rooms in #1.
+- **Rate limiting slows guessing, it doesn't stop it.** At 10 per 15 min per IP, a botnet with many IPs can still target one account; per-account lockout (phase 2) covers that, at the cost of letting an attacker lock a victim out.
 - **Write the failing test first, and see it fail for the right reason.** Before the fix, the socket test showed an evil origin getting as far as the JWT check over both WebSocket and polling.
 
 ## Open questions

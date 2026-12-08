@@ -24,7 +24,7 @@ npm run test:e2e      # browser flow test; needs the server running
 
 Run these from this folder, since `dotenv` loads `.env` from the current working directory. There is no linter.
 
-`npm test` never reads `.env`. `tests/globalSetup.js` starts one mongodb-memory-server for the run; each test file gets its own database through `tests/helpers/db.js` and is cleared after every test. `tests/setupEnv.js` sets a test `JWT_SECRET` and a placeholder `MONGO_URI` (never connected to). `tests/helpers/factory.js` creates users (with tokens signed like `loginUser`) and products directly in the database. Jest only looks in `tests/`, so `e2e/` is not picked up.
+`npm test` never reads `.env`. `tests/globalSetup.js` starts one mongodb-memory-server for the run; each test file gets its own database through `tests/helpers/db.js` and is cleared after every test. `tests/setupEnv.js` sets a test `JWT_SECRET`, a placeholder `MONGO_URI` (never connected to), `CORS_ORIGINS=http://allowed.example` and very high rate limits (every Supertest request comes from 127.0.0.1); `tests/rateLimit.test.js` builds its own limiters with small limits. `tests/helpers/factory.js` creates users (with tokens signed like `loginUser`) and products directly in the database. Jest only looks in `tests/`, so `e2e/` is not picked up.
 
 The test helper passes `runtimeAdapters: { os }` to `mongoose.connect`. Without it, the MongoDB driver's dynamic `import("os")` fails under Jest and the handshake is rejected with "Missing required sub-document 'driver'". Keep it when changing the connection code.
 
@@ -43,6 +43,9 @@ Copy `.env.example` to `.env`. Never print or commit `.env` values.
 | `NODE_ENV` | no | `development` (`test`, `production`) |
 | `LOG_LEVEL` | no | `info`; `silent` when `NODE_ENV=test` |
 | `CORS_ORIGINS` | no | empty; comma-separated origins like `https://shop.example.com` |
+| `TRUST_PROXY` | no | `0`; number of proxies in front of the app (Express `trust proxy`) |
+| `RATE_LIMIT_API_MAX` | no | `300` requests per IP per 15 min on `/api` |
+| `RATE_LIMIT_AUTH_MAX` | no | `10` failed requests per IP per 15 min on `/api/auth` |
 
 `config/env.js` validates these with `zod` (`PORT` 1-65535, `MONGO_URI` starts with `mongodb://` or `mongodb+srv://`, `JWT_EXPIRES_IN` needs a unit like `15m`, `JWT_SECRET` 32+ characters in production). Read settings from `require("./config")`, never `process.env`. `server.js` prints every problem and exits with code 1 when validation fails.
 
@@ -60,6 +63,7 @@ A reachable MongoDB is required; the server exits if the connection fails.
 - `utils/logger.js` - the pino logger (pretty in development, JSON otherwise, secrets redacted); `createLogger` for tests
 - `middleware/requestLogger.js` - pino-http, mounted first: request ID (`X-Request-Id`, reused if safe), one log line per request, `req.log`
 - `middleware/security.js` - `helmet` (strict CSP; HSTS and `upgrade-insecure-requests` only in production) and `cors` (only `CORS_ORIGINS`), mounted right after the request logger
+- `middleware/rateLimit.js` - `createApiLimiter` (all `/api` except `/api/health`) and `createAuthLimiter` (`/api/auth`, failed requests only); 429 with `{ success, message }`, `Retry-After` and `RateLimit` headers. Mounted before the body parsers. In-memory store
 - `utils/origin.js` - `isOriginAllowed(origin, { host, allowlist })`: same origin, an allowlisted origin, or no `Origin` header; used by Socket.IO's `allowRequest`
 - `utils/cartSummary.js` - `getCartSummary(userId)`: the cart shape every cart endpoint and socket event uses
 - `middleware/authMiddleware.js` - `authenticateUser`, `authorizeRoles(...roles)`
