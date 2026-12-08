@@ -17,6 +17,7 @@ describe("parseEnv", () => {
             env: "development",
             isProduction: false,
             port: 3000,
+            logLevel: "info",
             mongoUri: "mongodb://127.0.0.1:27017/shop",
             jwt: { secret: "dev-secret", expiresIn: "1h" }
         });
@@ -41,10 +42,16 @@ describe("parseEnv", () => {
         ["PORT", "70000"],
         ["MONGO_URI", "localhost:27017/shop"],
         ["NODE_ENV", "staging"],
+        ["LOG_LEVEL", "loud"],
         // jsonwebtoken reads a unitless string as milliseconds: "3600" is 3.6 s
         ["JWT_EXPIRES_IN", "3600"]
     ])("rejects %s=%s", (name, value) => {
         expect(() => parseEnv({ ...validEnv, [name]: value })).toThrow(name);
+    });
+
+    test("logs nothing under test unless LOG_LEVEL says otherwise", () => {
+        expect(parseEnv({ ...validEnv, NODE_ENV: "test" }).logLevel).toBe("silent");
+        expect(parseEnv({ ...validEnv, NODE_ENV: "test", LOG_LEVEL: "debug" }).logLevel).toBe("debug");
     });
 
     test("requires a 32+ character JWT_SECRET in production only", () => {

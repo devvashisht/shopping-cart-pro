@@ -41,6 +41,7 @@ Copy `.env.example` to `.env`. Never print or commit `.env` values.
 | `JWT_EXPIRES_IN` | no | `1h` |
 | `PORT` | no | `3000` |
 | `NODE_ENV` | no | `development` (`test`, `production`) |
+| `LOG_LEVEL` | no | `info`; `silent` when `NODE_ENV=test` |
 
 `config/env.js` validates these with `zod` (`PORT` 1-65535, `MONGO_URI` starts with `mongodb://` or `mongodb+srv://`, `JWT_EXPIRES_IN` needs a unit like `15m`, `JWT_SECRET` 32+ characters in production). Read settings from `require("./config")`, never `process.env`. `server.js` prints every problem and exits with code 1 when validation fails.
 
@@ -55,6 +56,8 @@ A reachable MongoDB is required; the server exits if the connection fails.
 - `config/db.js` - Mongoose connection
 - `models/` - `User`, `Product`, `Cart` (one cart per user)
 - `routes/`, `controllers/` - API; page routes in `routes/pageRoutes.js` query models directly
+- `utils/logger.js` - the pino logger (pretty in development, JSON otherwise, secrets redacted); `createLogger` for tests
+- `middleware/requestLogger.js` - pino-http, mounted first: request ID (`X-Request-Id`, reused if safe), one log line per request, `req.log`
 - `utils/cartSummary.js` - `getCartSummary(userId)`: the cart shape every cart endpoint and socket event uses
 - `middleware/authMiddleware.js` - `authenticateUser`, `authorizeRoles(...roles)`
 - `views/` - EJS pages wrapped by `partials/header` and `partials/footer`
@@ -98,6 +101,7 @@ Pages: `/products`, `/cart`, `/login`, `/register`. `/` redirects to `/products`
 - Validate input and ObjectIds before querying.
 - Read the body as `req.body || {}`: Express 5 leaves `req.body` undefined when no JSON body is sent, and destructuring it directly returns 500 instead of 400.
 - Build dynamic DOM with `textContent` and `createElement`; use `<%= %>` in views.
+- Log with `req.log` inside a request (it carries the request ID), `logger` from `utils/logger.js` elsewhere, and pass errors as `{ err }`. No `console.*` in app code (only `seedProduct.js` and the config error in `server.js`, which runs before the logger exists).
 - Prices are in INR.
 - 4-space indentation, double quotes, semicolons.
 - Without `server.js`, `req.app.get("io")` is unset; controllers skip the emit in that case, so `app.js` works on its own.

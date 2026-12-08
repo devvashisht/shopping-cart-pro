@@ -7,6 +7,7 @@ const { Server } = require("socket.io");
 const jwt = require("jsonwebtoken");
 
 const config = require("./config");
+const logger = require("./utils/logger");
 const { getCartSummary } = require("./utils/cartSummary");
 
 function initSocket(httpServer) {
@@ -47,19 +48,20 @@ function initSocket(httpServer) {
 
         await socket.join(userRoom);
 
-        console.log(`Authenticated user connected: ${userId}`);
-        console.log(`Joined private room: ${userRoom}`);
+        // A child logger adds these fields to every line it writes
+        const log = logger.child({ socketId: socket.id, userId });
 
-        // Handle disconnection
-        socket.on("disconnect", () => {
-            console.log(`User disconnected: ${userId}`);
+        log.info({ room: userRoom }, "Socket connected");
+
+        socket.on("disconnect", (reason) => {
+            log.info({ reason }, "Socket disconnected");
         });
 
         // Send the current cart so a newly opened page starts in sync
         try {
             socket.emit("cart:updated", await getCartSummary(userId));
         } catch (error) {
-            console.error("Unable to send initial cart:", error.message);
+            log.error({ err: error }, "Unable to send initial cart");
         }
     });
 

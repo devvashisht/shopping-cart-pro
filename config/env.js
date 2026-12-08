@@ -15,6 +15,9 @@ const schema = z
         // Env values are always strings; coerce turns "8080" into 8080
         PORT: z.coerce.number().int().min(1).max(65535).default(3000),
 
+        // No default here: it depends on NODE_ENV (see parseEnv)
+        LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).optional(),
+
         MONGO_URI: z
             .string({ error: "is required" })
             .regex(/^mongodb(\+srv)?:\/\//, "must start with mongodb:// or mongodb+srv://"),
@@ -57,6 +60,8 @@ function parseEnv(source) {
         env: env.NODE_ENV,
         isProduction: env.NODE_ENV === "production",
         port: env.PORT,
+        // Keep test output clean; set LOG_LEVEL=debug to see logs in a test run
+        logLevel: env.LOG_LEVEL ?? (env.NODE_ENV === "test" ? "silent" : "info"),
         mongoUri: env.MONGO_URI,
         jwt: Object.freeze({
             secret: env.JWT_SECRET,

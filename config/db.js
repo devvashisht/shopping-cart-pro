@@ -2,14 +2,16 @@
 const mongoose = require("mongoose");
 
 const config = require("./index");
+const logger = require("../utils/logger");
 
 async function connectDB() {
     try {
         await mongoose.connect(config.mongoUri);
 
-        console.log("MongoDB connected successfully");
+        logger.info("MongoDB connected");
     } catch (error) {
-        console.error("MongoDB connection failed:", error.message);
+        // Only the message: the error object can include the URI with its password
+        logger.fatal({ error: error.message }, "MongoDB connection failed");
 
         process.exit(1);
     }

@@ -11,8 +11,12 @@ const userRoutes = require("./routes/userRoutes");
 const productRoutes = require("./routes/productRoutes");
 const cartRoutes = require("./routes/cartRoutes");
 const pageRoutes = require("./routes/pageRoutes");
+const requestLogger = require("./middleware/requestLogger");
 
 const app = express();
+
+// First, so every request (even a 404) gets an ID and a log line
+app.use(requestLogger);
 
 // Built-in middleware
 app.use(express.json());
@@ -56,7 +60,9 @@ app.use((req, res) => {
 
 // Error handling middleware
 app.use((err, req, res, next) => {
-    console.error(err);
+    // req.log adds this request's ID; "err" gets pino's error serializer
+    // (type, message, stack)
+    req.log.error({ err }, "Unhandled error");
 
     if (res.headersSent) {
         return next(err);

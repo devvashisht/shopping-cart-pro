@@ -25,6 +25,16 @@ Harden the single-server app before scaling it: config, logging, security header
 - New `NODE_ENV` (`development` default). In `production`, `JWT_SECRET` must be 32+ characters.
 - `tests/config.test.js` (12 tests); `tests/setupEnv.js` sets a placeholder `MONGO_URI`.
 
+### 2. Structured logging with request IDs
+
+- `utils/logger.js`: one `pino` logger. JSON lines in production, one coloured line per entry in development (`pino-pretty`, a dev dependency). Redacts `authorization`, `cookie`, `set-cookie`, `password` and `token`. `createLogger(options, destination)` lets tests capture output.
+- `middleware/requestLogger.js` (`pino-http`), mounted first in `app.js`: one line per request (`GET /api/cart 401`, plus `req.id`, status, `responseTime`); 4xx logs as `warn`, 5xx as `error`; static files are skipped; headers aren't logged.
+- Request IDs: a valid incoming `X-Request-Id` (≤64 chars of `A-Za-z0-9_-`) is reused, otherwise a UUID is generated. Either way it's sent back in the `X-Request-Id` response header and is on `req.log`.
+- The error handler logs with `req.log.error({ err })`, so a 500's stack trace carries the request ID.
+- `socket.js` uses a child logger per socket (`socketId`, `userId` on every line). `config/db.js` and `server.js` log through pino; `config/db.js` logs only the error message (the error can contain the URI).
+- New `LOG_LEVEL` setting (default `info`, `silent` when `NODE_ENV=test`).
+- `tests/logging.test.js` (13 tests).
+
 ## What I learned
 
 - **Fail fast:** a typo in `PORT` or a missing secret should stop the deploy at boot, not surface as a 500 on the first login an hour later.
@@ -34,6 +44,13 @@ Harden the single-server app before scaling it: config, logging, security header
 - **Never echo values in config errors:** the variable might be a secret and logs get shipped elsewhere.
 - **Per-environment rules:** a short secret is fine locally, refused in production (`superRefine`).
 - Keeping `parseEnv` pure (env passed in) makes it testable without touching `process.env`.
+- **Structured logs are data, not text.** `{"reqId":"…","userId":"…"}` can be filtered and counted in a log tool; `"User connected: 123"` can only be grepped.
+- **A request ID ties lines together.** With many concurrent requests, log lines interleave; the ID picks out one request's story. Returned to the client, it's what a user quotes in a bug report.
+- **Never trust an incoming ID blindly.** It's client input: a value with a newline could forge a fake log line (log injection), so only short plain IDs are reused.
+- **Child loggers** (`logger.child({ userId })`) attach context once instead of repeating it in every call.
+- **Redact at the logger**, not at each call site: one forgotten `logger.info(req.headers)` would otherwise leak a token.
+- **Express strips a router's mount path from `req.url`** inside the router; `req.originalUrl` keeps it. The first version logged `GET / 401` for `/api/cart`, and a test now guards it.
+- `pino-pretty` runs in a worker thread; pino still flushes it before `process.exit`, so the fatal line before a failed startup isn't lost (checked by hand).
 
 ## Open questions
 

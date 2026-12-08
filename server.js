@@ -15,6 +15,7 @@ try {
 
 const http = require("http");
 
+const logger = require("./utils/logger");
 const app = require("./app");
 const initSocket = require("./socket");
 const connectDB = require("./config/db");
@@ -34,10 +35,10 @@ async function startServer() {
         await connectDB();
 
         server.listen(PORT, () => {
-            console.log(`Server running on port ${PORT}`);
+            logger.info({ port: PORT, env: config.env }, "Server listening");
         });
     } catch (error) {
-        console.error("Application startup failed:", error);
+        logger.fatal({ err: error }, "Application startup failed");
         process.exit(1);
     }
 }
