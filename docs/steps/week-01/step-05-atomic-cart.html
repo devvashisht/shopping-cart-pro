@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Two Tabs, One Cart</title>
+<meta name="claude:search" content="An illustrated explainer of how a shopping cart API was made safe against simultaneous requests from several browser tabs, and how a browser test forces those requests to collide on every run. Sequence diagrams compare the old read-modify-save code with atomic conditional MongoDB updates, and a gate diagram shows Playwright holding requests and releasing them together. Covers lost updates, race conditions, $inc, $push, $pull, upserts and test results.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical explainer for someone learning, calm and exact
+   IDEA a survey map: tabs and the database as lanes on a chart, requests as routes across them
+   PICTURE a before/after sequence diagram: two tabs, one cart, lost update vs atomic $inc
+   COLOUR land white-green ground, sea blue bands, contour brown for the broken route, magenta for the fixed one
+   TYPE Overpass 800 + Overpass, Overpass Mono for code
+   LAYOUT title and finding across the top, the two diagrams side by side beneath; stacked under 760px */
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--ink:light-dark(#13242e,#e4edef);--sea:light-dark(#bfe3ee,#123642);--soft:light-dark(#4a5d66,#9fb3ba);--line:light-dark(#d3dcd6,#24404b);--brown:light-dark(#a8551b,#e0874a);--mag:light-dark(#d6127e,#ff5aac);--code:light-dark(#f1f4ea,#0a161c);--panel:light-dark(#ffffff,#112630)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Overpass,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+.sea{background:var(--sea)}
+h1{font-weight:800;font-size:clamp(32px,4.6vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance;max-width:20ch}
+h2{font-weight:800;font-size:clamp(24px,2.6vw,30px);line-height:1.15;letter-spacing:-.01em;margin:0 0 12px;text-wrap:balance}
+h3{font-size:18px;margin:22px 0 6px}
+p{margin:0 0 12px;max-width:68ch}
+.lede{font-size:clamp(17px,1.6vw,19px);max-width:62ch}
+.nav{display:flex;gap:6px 18px;flex-wrap:wrap;margin-top:18px;font-size:15px}
+.nav a{color:var(--ink);text-decoration-color:var(--mag);text-underline-offset:3px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:22px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px 16px 10px}
+.card h3{margin:0 0 2px}
+.card .sub{color:var(--soft);font-size:15px;margin-bottom:6px}
+figure{margin:0}
+figcaption{color:var(--soft);font-size:15px;margin-top:6px}
+svg.dia{width:100%;height:auto;display:block;font-family:Overpass,sans-serif}
+.bad{color:var(--brown)}
+.good{color:var(--mag)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+pre{background:var(--code);border:1px solid var(--line);border-radius:6px;padding:12px 14px;font:14px/1.5 "Overpass Mono",ui-monospace,monospace;overflow-x:auto;margin:8px 0 12px}
+code{font-family:"Overpass Mono",ui-monospace,monospace;font-size:.9em;overflow-wrap:anywhere}
+pre code{font-size:inherit;overflow-wrap:normal}
+.k{color:var(--mag)}
+.c{color:var(--soft)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;border-bottom:2px solid var(--ink)}
+td.x{color:var(--brown)}
+td.v{color:var(--mag)}
+ol.steps{padding-left:22px;margin:6px 0 12px;max-width:68ch}
+ol.steps li{margin-bottom:6px}
+.note{border-left:3px solid var(--mag);padding:2px 0 2px 14px;margin:14px 0;max-width:68ch}
+.copy{font:600 14px Overpass,sans-serif;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:8px 12px;min-height:40px;cursor:pointer}
+.copy:focus-visible,.nav a:focus-visible{outline:2px solid var(--mag);outline-offset:2px}
+.foot{color:var(--soft);font-size:15px}
+@media(max-width:760px){.pair,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);text-align:left;color:var(--soft)}}
+</style>
+</head>
+<body>
+
+<header class="band">
+<div class="wrap">
+<h1>How the cart stays correct when two tabs click at once</h1>
+<p class="lede">The old code read the cart, changed it in JavaScript and saved it back, so two requests at the same moment overwrote each other. Now each change is <b>one conditional MongoDB update</b> that checks and writes in a single step. A browser test holds the requests at a gate and releases them together, so the collision happens on every run.</p>
+
+<div class="pair">
+<figure class="card">
+<h3 class="bad">Before: read, change, save</h3>
+<div class="sub">Both tabs press + on quantity 1</div>
+<svg class="dia" viewBox="0 0 400 300" role="img" aria-label="Old code: both tabs read quantity 1, both save quantity 2, one click is lost">
+<defs><marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--brown)"/></marker></defs>
+<g font-size="14" font-weight="600" text-anchor="middle" fill="currentColor">
+<text x="60" y="20">Tab A</text><text x="200" y="20">MongoDB</text><text x="340" y="20">Tab B</text></g>
+<g stroke="var(--line)" stroke-width="2"><line x1="60" y1="30" x2="60" y2="290"/><line x1="340" y1="30" x2="340" y2="290"/></g>
+<rect x="170" y="30" width="60" height="260" rx="4" fill="var(--sea)"/>
+<g stroke="var(--brown)" stroke-width="2" marker-end="url(#ab)" fill="none">
+<line x1="168" y1="60" x2="64" y2="60"/><line x1="232" y1="90" x2="336" y2="90"/>
+<line x1="64" y1="160" x2="168" y2="160"/><line x1="336" y1="210" x2="232" y2="210"/></g>
+<g font-size="13" fill="currentColor">
+<text x="72" y="52">read: qty 1</text><text x="328" y="82" text-anchor="end">read: qty 1</text>
+<text x="72" y="124">1 + 1 = 2</text><text x="328" y="124" text-anchor="end">1 + 1 = 2</text>
+<text x="72" y="152">save qty 2</text><text x="328" y="202" text-anchor="end">save qty 2</text></g>
+<g font-size="13" font-weight="600" text-anchor="middle" fill="currentColor">
+<text x="200" y="64">1</text><text x="200" y="164">2</text><text x="200" y="214">2</text></g>
+<text x="200" y="262" text-anchor="middle" font-size="14" font-weight="800" fill="var(--brown)">ends at 2</text>
+<text x="200" y="280" text-anchor="middle" font-size="12" fill="currentColor">one click lost</text>
+</svg>
+</figure>
+<figure class="card">
+<h3 class="good">After: one atomic update each</h3>
+<div class="sub">Same clicks, sent as <code>$inc</code></div>
+<svg class="dia" viewBox="0 0 400 300" role="img" aria-label="New code: each tab sends an increment, MongoDB applies them one after the other, quantity ends at 3">
+<defs><marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--mag)"/></marker></defs>
+<g font-size="14" font-weight="600" text-anchor="middle" fill="currentColor">
+<text x="60" y="20">Tab A</text><text x="200" y="20">MongoDB</text><text x="340" y="20">Tab B</text></g>
+<g stroke="var(--line)" stroke-width="2"><line x1="60" y1="30" x2="60" y2="290"/><line x1="340" y1="30" x2="340" y2="290"/></g>
+<rect x="170" y="30" width="60" height="260" rx="4" fill="var(--sea)"/>
+<g stroke="var(--mag)" stroke-width="2" marker-end="url(#ag)" fill="none">
+<line x1="64" y1="70" x2="168" y2="70"/><line x1="336" y1="74" x2="232" y2="74"/>
+<line x1="168" y1="150" x2="64" y2="150"/><line x1="232" y1="200" x2="336" y2="200"/></g>
+<g font-size="13" fill="currentColor">
+<text x="72" y="62">$inc +1</text><text x="328" y="66" text-anchor="end">$inc +1</text>
+<text x="72" y="142">done</text><text x="328" y="192" text-anchor="end">done</text></g>
+<g font-size="13" font-weight="600" text-anchor="middle" fill="currentColor">
+<text x="200" y="54">1</text><text x="200" y="154">2</text><text x="200" y="204">3</text></g>
+<text x="200" y="104" text-anchor="middle" font-size="12" fill="currentColor">one</text>
+<text x="200" y="118" text-anchor="middle" font-size="12" fill="currentColor">by one</text>
+<text x="200" y="262" text-anchor="middle" font-size="14" font-weight="800" fill="var(--mag)">ends at 3</text>
+<text x="200" y="280" text-anchor="middle" font-size="12" fill="currentColor">both count</text>
+</svg>
+</figure>
+</div>
+<nav class="nav" aria-label="Sections">
+<a href="#bug">The bug</a><a href="#fix">The fix</a><a href="#edges">Edge cases</a><a href="#gate">The browser test</a><a href="#results">Results</a><a href="#run">Run it</a>
+</nav>
+</div>
+</header>
+
+<section class="band sea" id="bug">
+<div class="wrap two">
+<div>
+<h2>The bug: a gap between reading and saving</h2>
+<p>The old <code>addToCart</code> loaded the whole cart, edited it in memory and called <code>save()</code>. Between the read and the save, another request could do exactly the same thing. Both start from the same old cart, so the second save overwrites the first. That is a <b>lost update</b>.</p>
+<p>Three ways it showed up:</p>
+<ul>
+<li><b>Lost clicks.</b> 5 tabs adding at once ended at 4, not 6. In the Jest test, 50 parallel adds left quantity 3, not 51.</li>
+<li><b>500 on the first add.</b> On an empty cart both requests created a new cart. The second hit the unique index on <code>user</code> (error E11000).</li>
+<li><b>500 on remove.</b> Two removals changed the array at once and Mongoose rejected the second save with a <code>VersionError</code>.</li>
+</ul>
+</div>
+<div>
+<pre><code><span class="c">// old addToCart, shortened</span>
+let cart = await Cart.findOne({ user });   <span class="c">// read</span>
+if (!cart) cart = new Cart({ user, items: [] });
+
+const item = cart.items.find(...);
+if (item) item.quantity += quantity;     <span class="c">// change in JS</span>
+else cart.items.push({ product, quantity });
+
+await cart.save();                        <span class="c">// write back</span></code></pre>
+<p class="note">You can't see this bug by clicking normally. Inside one tab the buttons disable themselves while a request runs. It takes two tabs, or a phone and a laptop, acting in the same few milliseconds.</p>
+</div>
+</div>
+</section>
+
+<section class="band" id="fix">
+<div class="wrap">
+<h2>The fix: put the condition in the filter</h2>
+<div class="two">
+<div>
+<p>MongoDB applies one update to one document atomically. If the rule ("quantity is below stock") goes in the <b>filter</b> and the change (<code>$inc</code>) goes in the <b>update</b>, the check and the write happen together, with nothing in between.</p>
+<p>If another request got there first and the rule no longer holds, the filter matches nothing. <code>matchedCount</code> is 0 and nothing changes. You need no lock and no transaction.</p>
+<p><code>$elemMatch</code> makes both conditions apply to the <i>same</i> item in the array, and <code>items.$</code> in the update means "the item that matched".</p>
+</div>
+<div>
+<pre><code><span class="c">// "+" in the cart: controllers/cartController.js</span>
+const result = await Cart.updateOne(
+  { user: userId,
+    items: { <span class="k">$elemMatch</span>: {
+      product: productId,
+      quantity: { <span class="k">$lt</span>: product.stock } } } },
+  { <span class="k">$inc</span>: { "items.$.quantity": 1 } }
+);
+
+if (result.matchedCount === 0) {
+  <span class="c">// read the cart only to choose the message:</span>
+  <span class="c">// not in cart → 404, at stock → 400</span>
+}</code></pre>
+</div>
+</div>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Action</th><th>Filter (the rule)</th><th>Update (the change)</th><th>If nothing matched</th></tr></thead>
+<tbody>
+<tr><td>Add, already in cart</td><td><code>quantity ≤ stock − n</code></td><td><code>$inc</code> by n</td><td>try the append below</td></tr>
+<tr><td>Add, not in cart</td><td><code>items.product $ne</code> this product</td><td><code>$push</code> the item</td><td>retry, or 400 over stock</td></tr>
+<tr><td>+</td><td><code>quantity &lt; stock</code></td><td><code>$inc</code> +1</td><td>404 or 400 at stock</td></tr>
+<tr><td>− above 1</td><td><code>quantity &gt; 1</code></td><td><code>$inc</code> −1</td><td>try the removal below</td></tr>
+<tr><td>− at 1</td><td><code>quantity = 1</code></td><td><code>$pull</code> the item</td><td>404, or 409 if it kept changing</td></tr>
+<tr><td>×</td><td>item is in the cart</td><td><code>$pull</code> the item</td><td>404 "not found in cart"</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band sea" id="edges">
+<div class="wrap">
+<h2>Three edge cases that needed care</h2>
+<div class="two">
+<div>
+<h3>No cart yet</h3>
+<p><code>ensureCart</code> runs an <b>upsert</b>: "update the cart for this user, or insert it if there isn't one". Two at once can still both try to insert. The unique index lets one win, and the other gets E11000, which we ignore because the cart exists either way.</p>
+<h3>Add: increase or append?</h3>
+<p>It's two updates. First <code>$inc</code> if the item is there, then <code>$push</code> if it isn't. Another tab can append the item between the two, so neither matches. The loop then tries again, up to 3 times, and the next <code>$inc</code> succeeds. If the item is there and only the stock rule fails, every attempt misses, and the answer is "Requested quantity exceeds available stock".</p>
+<h3>− at quantity 1</h3>
+<p>First "<code>$inc −1</code> where quantity &gt; 1", then "<code>$pull</code> where quantity is exactly 1". The second condition means two tabs can never take an item below zero: only one of them matches.</p>
+</div>
+<div>
+<pre><code><span class="c">// addItem, shortened</span>
+for (let attempt = 0; attempt &lt; 3; attempt++) {
+  const inc = await Cart.updateOne(
+    cartWithItem(user, product,
+      { quantity: { $lte: stock - n } }),
+    { $inc: { "items.$.quantity": n } });
+  if (inc.matchedCount === 1) return true;
+
+  const push = await Cart.updateOne(
+    { user, "items.product": { $ne: product } },
+    { $push: { items: { product, quantity: n } } });
+  if (push.matchedCount === 1) return true;
+  <span class="c">// neither: over stock, or appended meanwhile</span>
+}
+return false;</code></pre>
+<p>Reads elsewhere changed too. <code>getCartSummary</code> reads with <code>.lean()</code> and removes deleted products with <code>$pull</code>. It never saves the array back.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="gate">
+<div class="wrap">
+<h2>The browser test: a gate makes the race happen every time</h2>
+<p>Clicking in three tabs one after another sends three requests a few milliseconds apart. Usually the server finishes one before the next arrives, so the test would pass even on broken code. To force a real collision, <code>e2e/cart-concurrency.js</code> intercepts the cart requests in Playwright and holds them.</p>
+<figure>
+<svg class="dia" viewBox="0 0 860 230" role="img" aria-label="Three tabs send requests at slightly different times; the gate holds them until all three have arrived, then releases them together to the server">
+<defs><marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--mag)"/></marker>
+<marker id="ai" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+<g fill="var(--panel)" stroke="var(--line)" stroke-width="2"><rect x="10" y="20" width="130" height="44" rx="5"/><rect x="10" y="93" width="130" height="44" rx="5"/><rect x="10" y="166" width="130" height="44" rx="5"/></g>
+<g font-size="14" font-weight="600" text-anchor="middle" fill="currentColor"><text x="75" y="47">Tab 1</text><text x="75" y="120">Tab 2</text><text x="75" y="193">Tab 3</text></g>
+<g stroke="currentColor" stroke-width="2" marker-end="url(#ai)"><line x1="144" y1="42" x2="356" y2="42"/><line x1="144" y1="115" x2="356" y2="115"/><line x1="144" y1="188" x2="356" y2="188"/></g>
+<g font-size="12" fill="currentColor"><text x="160" y="34">click at 0 ms</text><text x="160" y="107">at 4 ms</text><text x="160" y="180">at 9 ms</text></g>
+<rect x="360" y="14" width="150" height="202" rx="6" fill="var(--sea)"/>
+<g stroke="var(--mag)" stroke-width="4"><line x1="440" y1="24" x2="440" y2="206"/></g>
+<g font-size="14" font-weight="800" text-anchor="middle" fill="currentColor"><text x="400" y="122">gate</text></g>
+<g font-size="12" text-anchor="middle" fill="currentColor"><text x="476" y="112">wait for</text><text x="476" y="127">all 3</text></g>
+<g stroke="var(--mag)" stroke-width="2.5" marker-end="url(#am)"><line x1="514" y1="42" x2="696" y2="100"/><line x1="514" y1="115" x2="696" y2="115"/><line x1="514" y1="188" x2="696" y2="130"/></g>
+<text x="606" y="34"text-anchor="middle" font-size="12" fill="currentColor">released together</text>
+<rect x="700" y="70" width="150" height="90" rx="6" fill="var(--panel)" stroke="var(--mag)" stroke-width="2"/>
+<g text-anchor="middle" fill="currentColor"><text x="775" y="108" font-size="14" font-weight="600">Express +</text><text x="775" y="126" font-size="14" font-weight="600">MongoDB</text></g>
+</svg>
+<figcaption>Each tab's request is paused at the gate. When the last one arrives, all of them continue at once, and the test waits for every answer before checking anything.</figcaption>
+</figure>
+
+<div class="two" style="margin-top:20px">
+<div>
+<pre><code>async function gate(context, url, count) {
+  const waiting = [];
+  let open = false, release;
+  const released = new Promise(r =&gt; (release = r));
+
+  await context.<span class="k">route</span>(url, async (route) =&gt; {
+    if (open) return route.continue();
+    waiting.push(route);                <span class="c">// hold it</span>
+    if (waiting.length === count) {
+      open = true;
+      await Promise.all(waiting.map(r =&gt; r.continue()));
+      await Promise.all(waiting.map(r =&gt;
+        r.request().response()));      <span class="c">// answered</span>
+      release();
+    }
+  });
+  return () =&gt; withTimeout(released, 5000, ...);
+}</code></pre>
+<button class="copy" id="copyGate" type="button">Copy the gate function</button>
+</div>
+<div>
+<h3>Each scenario, step by step</h3>
+<ol class="steps">
+<li>Register a new user through the API, so scenarios don't share a cart.</li>
+<li>Open N tabs in one browser context. An init script puts the token in <code>localStorage</code>, which logs every tab in as that user.</li>
+<li>Set the gate on <code>/api/cart/add</code> or <code>/api/cart/items/*</code>.</li>
+<li>Click the same button in every tab at once.</li>
+<li>Wait for the gate to release and every response to arrive.</li>
+<li>Check what a user sees (each tab's message, the nav badge, the cart page), then the real cart through the API.</li>
+<li>Fail on any 5xx response or browser error, even if the checks passed.</li>
+</ol>
+</div>
+</div>
+
+<h3>Three mistakes I hit while building it</h3>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr></thead>
+<tbody>
+<tr><td>"Route is already handled"</td><td>Calling <code>unroute</code> after the release also released the routes still being handled</td><td>Keep the route; once open, let later requests pass straight through</td></tr>
+<tr><td>localStorage access denied</td><td>The init script also runs on the <code>about:blank</code> page every new tab starts on</td><td>Return early unless <code>location.protocol</code> starts with <code>http</code></td></tr>
+<tr><td>"1 !== 3": checked too early</td><td><code>route.continue()</code> resolves when the request is <i>sent</i>, not when it is answered</td><td>Also wait for <code>route.request().response()</code></td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band sea" id="results">
+<div class="wrap">
+<h2>The test fails on the old code and passes on the new</h2>
+<p>A test that has only ever passed proves little. I put back the old controller for one run, and all 6 scenarios failed the way a user would notice. Then I restored the new code, and all 6 passed in four runs in a row.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Scenario</th><th>Old code</th><th>New code</th></tr></thead>
+<tbody>
+<tr><td>Empty cart, add in 2 tabs</td><td class="x">one tab: "Internal server error"</td><td class="v">quantity 2</td></tr>
+<tr><td>5 tabs add at once (start at 1)</td><td class="x">quantity 4</td><td class="v">6 in every tab</td></tr>
+<tr><td>+ in 2 cart tabs (start at 1)</td><td class="x">quantity 2</td><td class="v">3 in both tabs</td></tr>
+<tr><td>1 unit left, 3 tabs add it</td><td class="x">all 3 told "Product added to cart"</td><td class="v">1 added, 2 told "exceeds available stock"</td></tr>
+<tr><td>× in 2 cart tabs</td><td class="x">"Internal server error"</td><td class="v">one removes it, the other: "not found in cart"</td></tr>
+<tr><td>− at quantity 1 in 2 tabs</td><td class="x">500 response</td><td class="v">removed once, never below zero</td></tr>
+</tbody>
+</table>
+</div>
+<p class="note">For the "1 unit left" row: the old code accepted every add, though only one unit was left. That test stops at the tab messages, so it never checked the final quantity. Most likely the overwriting saves kept the quantity at the stock, and two of the three adds were silently lost.</p>
+<p>Under the browser test, <code>tests/cartConcurrency.test.js</code> covers the same rules in Jest. It fires parallel Supertest requests with <code>Promise.all</code>, for example 50 adds at once that must end at 51. It's quicker and needs no browser, so it runs with <code>npm test</code>.</p>
+</div>
+</section>
+
+<section class="band" id="run">
+<div class="wrap two">
+<div>
+<h2>Run it yourself</h2>
+<pre><code>npm run dev                     <span class="c"># in one terminal</span>
+npm run test:e2e:concurrency    <span class="c"># watch the tabs</span>
+HEADLESS=1 npm run test:e2e     <span class="c"># both browser tests</span>
+npm test                        <span class="c"># Jest, incl. 10 concurrency tests</span></code></pre>
+</div>
+<div>
+<h3>Worth knowing</h3>
+<ul>
+<li>Each scenario registers an <code>e2e-conc-…@example.com</code> user in your database.</li>
+<li>A full <code>npm run test:e2e</code> makes about 100 API requests, and the limit is 300 per 15 minutes. After a few runs, restart the server or raise <code>RATE_LIMIT_API_MAX</code> in <code>.env</code>.</li>
+<li>It uses the first product with stock of 10 or more.</li>
+<li>On a failure it saves <code>e2e/failure.png</code>, which is gitignored.</li>
+</ul>
+</div>
+</div>
+<p class="foot wrap">Week 1, step 5: atomic cart updates (fixes #2 and #3). Branch <code>week-01-production-basics</code>, commit <code>cdc68e1</code>, tag <code>week-01-step-05</code>, 9 December 2026.</p>
+</section>
+
+<script>
+{
+const btn = document.getElementById("copyGate");
+btn.addEventListener("click", async () => {
+    const text = btn.previousElementSibling.textContent;
+    try {
+        await navigator.clipboard.writeText(text);
+        btn.textContent = "Copied";
+    } catch {
+        btn.textContent = "Copy not allowed here";
+    }
+    setTimeout(() => { btn.textContent = "Copy the gate function"; }, 1800);
+});
+}
+</script>
+</body>
+</html>
