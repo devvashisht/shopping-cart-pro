@@ -18,8 +18,8 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 | # | Problem | Where | Phase |
 |---|---------|-------|-------|
 | 1 | `io.to("user:id")` only reaches sockets on the same Node process; breaks with 2+ servers | `controllers/cartController.js` `emitCartUpdate` | 5 |
-| 2 | Read-modify-save on the cart: two concurrent requests can lose an update | `addToCart`, `updateCartQuantity` | 1 |
-| 3 | First add, double-clicked: both create a `Cart`, second hits the unique index → 500 | `addToCart` | 1 |
+| 2 | ~~Read-modify-save on the cart: two concurrent requests can lose an update~~ fixed in week 1 | `addToCart`, `updateCartQuantity` | 1 |
+| 3 | ~~First add, double-clicked: both create a `Cart`, second hits the unique index → 500~~ fixed in week 1 | `addToCart` | 1 |
 | 4 | Stock is checked but never reserved or decremented | cart, future checkout | 3 |
 | 5 | A socket stays connected after its JWT expires (checked only at handshake) | `socket.js` | 2 |
 | 6 | JWT in `localStorage` can be stolen by XSS | `public/js/auth.js` | 2 |
@@ -39,7 +39,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 - [x] Restrict CORS for Express and Socket.IO (fixes #9)
 - [x] Rate limiting with `express-rate-limit`, strict on `/api/auth/*` (fixes #8)
 - [ ] Schema validation per route (`zod` / `joi`), NoSQL operator injection
-- [ ] Atomic cart updates with `findOneAndUpdate` / `$inc` / upsert (fixes #2, #3) + a concurrency test
+- [x] Atomic cart updates with `findOneAndUpdate` / `$inc` / upsert (fixes #2, #3) + a concurrency test
 - [ ] Graceful shutdown on `SIGTERM` (fixes #11)
 - [ ] `/health/live` vs `/health/ready`
 - [ ] `compression`, `Cache-Control` for static files
@@ -129,7 +129,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 
 - [x] Unit + integration (Jest + Supertest, in-memory MongoDB)
 - [x] E2E (Playwright, live cart across tabs)
-- [ ] Concurrency tests (50 parallel add-to-cart, assert stock and quantity)
+- [x] Concurrency tests (50 parallel add-to-cart, assert stock and quantity)
 - [ ] Socket tests with `socket.io-client` in Jest
 - [ ] Load tests in CI
 - [ ] Contract tests between services (phase 9)

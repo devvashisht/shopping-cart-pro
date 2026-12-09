@@ -57,6 +57,29 @@ Harden the single-server app before scaling it: config, logging, security header
 - Tests run with very high limits (`tests/setupEnv.js`); `tests/rateLimit.test.js` (9 tests) builds limiters with limits of 2-3 around the real auth routes. Checked live: 10 × 401, then 429 with `Retry-After: 899`.
 - New known problems in ROADMAP.md: #12 (in-memory counters, phase 5) and #13 (per-IP only, phase 2).
 
+### 5. Atomic cart updates (fixes #2, #3)
+
+- `tests/cartConcurrency.test.js` (10 tests) was written first. On the old code 8 failed: a double-clicked first add returned 500 (#3); 50 parallel adds left quantity **3 instead of 51** (#2); with stock 5, 15 of 20 parallel adds failed with 500 instead of 400.
+- `controllers/cartController.js`: every change is one conditional `Cart.updateOne`:
+  - add: `ensureCart` (upsert on the unique `user`; a duplicate-key error from a parallel insert is ignored), then `$inc` on `items.$.quantity` where `$elemMatch: { product, quantity ≤ stock − n }`, else `$push` where the product isn't in `items` yet; up to 3 attempts.
+  - increase: `$inc` where `quantity < stock`. Decrease: `$inc −1` where `quantity > 1`, else `$pull` where `quantity` is exactly 1.
+  - remove: `$pull`.
+  - When an update matches nothing, `cartItemProblem` reads the cart to pick the same error messages as before. A new 409 covers a decrease that loses every retry to other requests (very rare).
+- `utils/cartSummary.js`: reads the cart and products with `.lean()`; deleted products are removed with `$pull`, not by saving the array (that also wiped concurrent adds).
+- Responses, messages and socket events are unchanged: all 48 existing cart tests and the e2e flow pass. The concurrency tests passed 8 runs in a row.
+- `e2e/cart-concurrency.js` (`npm run test:e2e:concurrency`; `npm run test:e2e` now runs both browser tests): 6 scenarios in real Chrome, several tabs of one user clicking at once. A Playwright route gate releases the requests together. Against the old code all 6 fail the way a user would see it:
+
+  | Scenario | Old code |
+  |---|---|
+  | Add in 2 tabs, empty cart | one tab shows "Internal server error" |
+  | 5 tabs add at once | quantity 4 instead of 6 |
+  | `+` in 2 cart tabs | quantity 2 instead of 3 |
+  | 1 unit left, 3 tabs add it | all 3 told "Product added": **the cart went over stock** |
+  | `×` in 2 tabs | one tab shows "Internal server error" |
+  | `−` at quantity 1 in 2 tabs | 500 |
+
+  The new code passes all 6, with no 5xx and no browser errors.
+
 ## What I learned
 
 - **Fail fast:** a typo in `PORT` or a missing secret should stop the deploy at boot, not surface as a 500 on the first login an hour later.
@@ -84,6 +107,17 @@ Harden the single-server app before scaling it: config, logging, security header
 - **Where a middleware sits matters.** After CORS (preflights don't count), before body parsing (cheap rejection), after the health check (load balancers poll it constantly).
 - **An in-memory limiter is per process.** Fine for one server; with N servers an attacker gets N× the attempts. Shared state (Redis) is a phase 5 topic, like the socket rooms in #1.
 - **Rate limiting slows guessing, it doesn't stop it.** At 10 per 15 min per IP, a botnet with many IPs can still target one account; per-account lockout (phase 2) covers that, at the cost of letting an attacker lock a victim out.
+- **Read-modify-save is a race.** Between reading the cart and saving it, another request can change it; whichever saves last wins, and the other change is lost without any error. Tests that send one request at a time never see it.
+- **Mongoose `save()` hides how it writes.** Changing `item.quantity` saves `items.<index>.quantity` (by position), and assigning a filtered array rewrites the whole array and bumps `__v`, so concurrent saves either clobber each other or throw a VersionError (the 500s).
+- **Put the condition in the filter.** `updateOne({ ..., quantity: { $lt: stock } }, { $inc: ... })` checks and writes in one atomic step on one document. `matchedCount === 0` means the condition didn't hold: no lock, no transaction needed.
+- **`$elemMatch` + `items.$`** applies several conditions to the same array element and updates exactly that element.
+- **Upsert on a unique field is the safe way to "create if missing".** Two parallel upserts may still collide; the unique index guarantees one document, and the loser's duplicate-key error means "already exists".
+- **Separate "did it work" from "why not".** The fast path is one update; only on a miss do we read the cart to choose an error message.
+- **Concurrency tests need real parallelism and many requests.** `Promise.all` of 20-50 requests reproduced every bug reliably; two requests often wouldn't.
+- **In the browser, races come from tabs and devices, not double-clicks.** The buttons disable themselves while a request runs, so one tab never overlaps itself; two tabs or a phone and a laptop do.
+- **Make concurrency deterministic in tests.** Clicking in several tabs only *sometimes* overlaps on the server. Holding the requests at a gate (`context.route`) and releasing them together makes the race happen on every run.
+- **`route.continue()` resolves when the request is sent, not answered.** The first version read the cart too early and saw quantity 1; waiting for `request().response()` fixed it.
+- **Prove a test can fail.** Running the browser test against the old code (all 6 fail) shows it actually detects the bugs; a test that has only ever passed proves little. It also exposed a bug not on the list: concurrent adds could push the cart over the stock limit.
 - **Write the failing test first, and see it fail for the right reason.** Before the fix, the socket test showed an evil origin getting as far as the JWT check over both WebSocket and polling.
 
 ## Open questions

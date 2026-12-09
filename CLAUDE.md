@@ -19,7 +19,9 @@ node seedProduct.js   # DESTRUCTIVE: deletes all products, then inserts 4 sample
 npm run dev           # nodemon
 npm start             # node
 npm test              # Jest + Supertest API tests on an in-memory MongoDB
-npm run test:e2e      # browser flow test; needs the server running
+npm run test:e2e      # both browser tests below; needs the server running
+npm run test:e2e:flow         # e2e/cart-flow.js only
+npm run test:e2e:concurrency  # e2e/cart-concurrency.js only
 ```
 
 Run these from this folder, since `dotenv` loads `.env` from the current working directory. There is no linter.
@@ -29,6 +31,8 @@ Run these from this folder, since `dotenv` loads `.env` from the current working
 The test helper passes `runtimeAdapters: { os }` to `mongoose.connect`. Without it, the MongoDB driver's dynamic `import("os")` fails under Jest and the handshake is rejected with "Missing required sub-document 'driver'". Keep it when changing the connection code.
 
 `e2e/cart-flow.js` uses `playwright-core` to drive the installed Google Chrome (`channel: "chrome"`; no browser download). It registers a new `e2e-<timestamp>@example.com` user on every run, logs in, opens a second tab on `/cart`, adds the first in-stock product, then increases, decreases and removes it in the cart, checking that the second tab and the nav badge update live. Set `HEADLESS=1` to hide the window, `SLOW_MO=<ms>` to change the delay between steps and `BASE_URL` to test another server. When it fails, it saves `e2e/failure.png`, which is gitignored.
+
+`e2e/cart-concurrency.js` opens several tabs of one user (logged in by an init script that sets `localStorage`) and clicks in all of them at once: add in 2 tabs on an empty cart, add in 5 tabs, `+` in 2 cart tabs, the last unit of stock from 3 tabs, `×` and `−` in 2 tabs. A Playwright route "gate" holds the cart requests until every tab has sent one, then releases them together, so they reach the server at the same time on every run. It checks the tab messages, the badges and the cart via the API, and fails on any 5xx or browser error. Each scenario registers its own `e2e-conc-…@example.com` user and runs even if an earlier one failed. It uses the first product with stock ≥ 10. A full `npm run test:e2e` makes about 100 API requests, so repeated runs within 15 minutes can hit `RATE_LIMIT_API_MAX` (300); restart the server or raise it in `.env`.
 
 ## Environment
 
@@ -117,6 +121,8 @@ Pages: `/products`, `/cart`, `/login`, `/register`. `/` redirects to `/products`
 ## Gotchas
 
 - All cart endpoints return `data: { items (with subtotal), totalItems, totalPrice }`; the cart page renders straight from the response.
+- Cart changes are single conditional `Cart.updateOne` calls (`$inc` on `items.$` with an `$elemMatch` filter, `$push`, `$pull`, an upsert in `ensureCart`). Never load a cart, change it in JS and `save()` it: concurrent requests then lose updates or fail with a VersionError. When an update matches nothing, `cartItemProblem` reads the cart only to choose the error message. `tests/cartConcurrency.test.js` fires parallel requests to guard this.
+- `getCartSummary` reads with `.lean()` and removes deleted products with `$pull`, never by saving the array.
 - Stock is checked when adding or increasing, but never reserved or decremented.
 - `getCartSummary` removes items whose product was deleted. Reseeding changes product IDs, so it empties existing carts this way.
 - Browsers don't apply CORS to WebSockets, so Socket.IO checks `Origin` itself in `allowRequest`. Clients with no `Origin` (Node, tests) are allowed and still need a JWT.
