@@ -10,6 +10,7 @@ A learning project: the shopping cart from `c:\project\nodejsBasic\shopping-cart
 - `docs/weeks/week-NN-<topic>.md` holds each week's goal, changes and what was learned. Read the latest one to see where things stand, and update it as work progresses.
 - Work on a branch per week (`week-NN-<topic>`), merge to `main` when tests pass, tag `week-NN`; tag `phase-N` at the end of each phase.
 - The user is learning: explain the why behind each change, prefer small steps they can run and observe, and add a test for each fix.
+- Every finished step gets an explainer page, without being asked: when committing a step, use the `step-explainer` skill (`.claude/skills/step-explainer/SKILL.md`). It writes `docs/steps/week-NN/step-NN-<slug>.html` (what changed, how it works, why it's useful, proof), adds a row to `docs/steps/README.md`, commits the page with the step's code, tags the commit `week-NN-step-NN` and publishes the page as an artifact.
 
 ## Commands
 
