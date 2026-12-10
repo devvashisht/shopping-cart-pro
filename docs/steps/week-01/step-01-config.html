@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Week 1 Step 1: Env validation</title>
+<meta name="claude:search" content="An illustrated explainer of validating environment variables at startup in a Node.js Express app with zod. A flow diagram shows process.env passing through one schema into a frozen config object, or stopping the app at boot with a list of every problem. Covers coercion, defaults, production-only rules, secrets never printed, and the tests.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical explainer for someone learning, calm and exact
+   IDEA a survey map: the parts of the system as places, requests as routes between them
+   PICTURE one diagram of the mechanism, before against after
+   COLOUR land white-green ground, sea blue bands, contour brown for before, magenta for after
+   TYPE Overpass 800 + Overpass, Overpass Mono for code
+   LAYOUT title, finding and diagram first; then bands of text beside code, stacked under 760px */
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--ink:light-dark(#13242e,#e4edef);--sea:light-dark(#bfe3ee,#123642);--soft:light-dark(#4a5d66,#9fb3ba);--line:light-dark(#d3dcd6,#24404b);--brown:light-dark(#a8551b,#e0874a);--mag:light-dark(#d6127e,#ff5aac);--code:light-dark(#f1f4ea,#0a161c);--panel:light-dark(#ffffff,#112630)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Overpass,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+.sea{background:var(--sea)}
+h1{font-weight:800;font-size:clamp(32px,4.6vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance;max-width:20ch}
+h2{font-weight:800;font-size:clamp(24px,2.6vw,30px);line-height:1.15;letter-spacing:-.01em;margin:0 0 12px;text-wrap:balance}
+h3{font-size:18px;margin:22px 0 6px}
+p{margin:0 0 12px;max-width:68ch}
+.lede{font-size:clamp(17px,1.6vw,19px);max-width:62ch}
+.nav{display:flex;gap:6px 18px;flex-wrap:wrap;margin-top:18px;font-size:15px}
+.nav a{color:var(--ink);text-decoration-color:var(--mag);text-underline-offset:3px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:22px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px 16px 10px}
+.card h3{margin:0 0 2px}
+.card .sub{color:var(--soft);font-size:15px;margin-bottom:6px}
+figure{margin:0}
+figcaption{color:var(--soft);font-size:15px;margin-top:6px}
+svg.dia{width:100%;height:auto;display:block;font-family:Overpass,sans-serif}
+.bad{color:var(--brown)}
+.good{color:var(--mag)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+pre{background:var(--code);border:1px solid var(--line);border-radius:6px;padding:12px 14px;font:14px/1.5 "Overpass Mono",ui-monospace,monospace;overflow-x:auto;margin:8px 0 12px}
+code{font-family:"Overpass Mono",ui-monospace,monospace;font-size:.9em;overflow-wrap:anywhere}
+pre code{font-size:inherit;overflow-wrap:normal}
+.k{color:var(--mag)}
+.c{color:var(--soft)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;border-bottom:2px solid var(--ink)}
+td.x{color:var(--brown)}
+td.v{color:var(--mag)}
+ol.steps{padding-left:22px;margin:6px 0 12px;max-width:68ch}
+ol.steps li{margin-bottom:6px}
+.note{border-left:3px solid var(--mag);padding:2px 0 2px 14px;margin:14px 0;max-width:68ch}
+.copy{font:600 14px Overpass,sans-serif;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:8px 12px;min-height:40px;cursor:pointer}
+.copy:focus-visible,.nav a:focus-visible{outline:2px solid var(--mag);outline-offset:2px}
+.foot{color:var(--soft);font-size:15px}
+@media(max-width:760px){.pair,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);text-align:left;color:var(--soft)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+<div class="wrap">
+<h1>Bad settings now stop the app at boot, not an hour later</h1>
+<p class="lede">The baseline read <code>process.env</code> in five files and checked only that two variables existed. A typo in <code>PORT</code> or a missing unit on <code>JWT_EXPIRES_IN</code> showed up as a crash or a strange bug at runtime. Now one <b>zod schema</b> checks every setting once, at startup. Valid settings become one frozen <code>config</code> object. Invalid ones stop the app with a list of every problem.</p>
+<figure class="card">
+<svg class="dia" viewBox="0 0 900 250" role="img" aria-label="Environment variables pass through parseEnv; valid ones become a frozen config used by every module, invalid ones stop the app with exit code 1 and a list of problems">
+<defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker>
+<marker id="a1m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--mag)"/></marker>
+<marker id="a1b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--brown)"/></marker></defs>
+<rect x="10" y="80" width="170" height="90" rx="6" fill="var(--panel)" stroke="var(--line)" stroke-width="2"/>
+<g text-anchor="middle" fill="currentColor"><text x="95" y="112" font-size="14" font-weight="600">.env and</text><text x="95" y="130" font-size="14" font-weight="600">process.env</text><text x="95" y="152" font-size="12">all strings</text></g>
+<line x1="184" y1="125" x2="296" y2="125" stroke="currentColor" stroke-width="2" marker-end="url(#a1)"/>
+<rect x="300" y="60" width="200" height="130" rx="6" fill="var(--sea)"/>
+<g text-anchor="middle" fill="currentColor"><text x="400" y="96" font-size="15" font-weight="800">parseEnv</text><text x="400" y="118" font-size="12">zod schema:</text><text x="400" y="136" font-size="12">coerce, check,</text><text x="400" y="154" font-size="12">fill defaults</text></g>
+<line x1="504" y1="100" x2="596" y2="58" stroke="var(--mag)" stroke-width="2.5" marker-end="url(#a1m)"/>
+<line x1="504" y1="150" x2="596" y2="192" stroke="var(--brown)" stroke-width="2.5" marker-end="url(#a1b)"/>
+<text x="538" y="66" font-size="12" fill="currentColor">valid</text>
+<text x="530" y="196" font-size="12" fill="currentColor">invalid</text>
+<rect x="600" y="16" width="290" height="84" rx="6" fill="var(--panel)" stroke="var(--mag)" stroke-width="2"/>
+<g fill="currentColor"><text x="616" y="44" font-size="14" font-weight="600">frozen config object</text><text x="616" y="66" font-size="12">port: 3000, jwt.expiresIn: "1h"</text><text x="616" y="86" font-size="12">read by server, socket, db, auth</text></g>
+<rect x="600" y="150" width="290" height="84" rx="6" fill="var(--panel)" stroke="var(--brown)" stroke-width="2"/>
+<g fill="currentColor"><text x="616" y="178" font-size="14" font-weight="600">stop at boot, exit code 1</text><text x="616" y="200" font-size="12">- PORT: expected number</text><text x="616" y="220" font-size="12">- JWT_SECRET: is required</text></g>
+</svg>
+<figcaption>Every setting goes through one schema. The error lists names and rules, never values, since a value might be a secret.</figcaption>
+</figure>
+<nav class="nav" aria-label="Sections"><a href="#before">Before</a><a href="#changed">What changed</a><a href="#how">How it works</a><a href="#why">Why it's useful</a><a href="#proof">Proof</a><a href="#run">Run it</a><a href="#lessons">Lessons</a></nav>
+</div>
+</header>
+
+<section class="band sea" id="before">
+<div class="wrap two">
+<div>
+<h2>Before: settings were checked late, or not at all</h2>
+<ul>
+<li><code>server.js</code> checked only that <code>MONGO_URI</code> and <code>JWT_SECRET</code> existed. It threw an exception instead of giving a clear message.</li>
+<li><code>PORT=abc</code> passed <code>process.env.PORT || 3000</code> and crashed later inside <code>listen</code>.</li>
+<li><code>JWT_EXPIRES_IN=3600</code> looked fine, but <code>jsonwebtoken</code> reads a string without a unit as <b>milliseconds</b>. Tokens expired after 3.6 seconds.</li>
+<li>A 6-character secret was accepted in production.</li>
+<li>Defaults lived in the files that used them (<code>|| "1h"</code> in the auth controller), so nobody could see them all in one place.</li>
+</ul>
+</div>
+<div>
+<pre><code><span class="c">// baseline server.js</span>
+if (!process.env.MONGO_URI || !process.env.JWT_SECRET) {
+    throw new Error("MONGO_URI and JWT_SECRET are required");
+}
+const PORT = process.env.PORT || 3000;
+
+<span class="c">// baseline socket.js, authMiddleware, authController</span>
+jwt.verify(token, process.env.JWT_SECRET, ...)</code></pre>
+</div>
+</div>
+</section>
+
+<section class="band" id="changed">
+<div class="wrap">
+<h2>What changed: one schema, one config object</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>File</th><th>What it does now</th></tr></thead>
+<tbody>
+<tr><td><code>config/env.js</code></td><td><code>parseEnv(source)</code> validates with zod and returns a frozen config, or throws one error listing every problem</td></tr>
+<tr><td><code>config/index.js</code></td><td><code>parseEnv(process.env)</code>: the only place settings are read from</td></tr>
+<tr><td><code>server.js</code></td><td>Prints the problem list and exits with code 1 when config is invalid</td></tr>
+<tr><td><code>socket.js</code>, <code>config/db.js</code>, auth controller and middleware</td><td>Read <code>config.jwt.secret</code>, <code>config.mongoUri</code> and so on instead of <code>process.env</code></td></tr>
+<tr><td><code>tests/config.test.js</code></td><td>12 tests, each passing its own env object to <code>parseEnv</code></td></tr>
+</tbody>
+</table>
+</div>
+<div class="two mt">
+<pre><code>const schema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"])
+             .default("development"),
+  <span class="c">// env values are strings; coerce turns "8080" into 8080</span>
+  PORT: z.<span class="k">coerce</span>.number().int().min(1).max(65535)
+         .default(3000),
+  MONGO_URI: z.string()
+    .regex(/^mongodb(\+srv)?:\/\//),
+  JWT_SECRET: z.string().min(1),
+  <span class="c">// jsonwebtoken reads "3600" as milliseconds</span>
+  JWT_EXPIRES_IN: z.string()
+    .regex(/^\d+(s|m|h|d)$/).default("1h")
+}).<span class="k">superRefine</span>((env, ctx) =&gt; {
+  if (env.NODE_ENV === "production"
+      &amp;&amp; env.JWT_SECRET.length &lt; 32) {
+    ctx.addIssue({ path: ["JWT_SECRET"],
+      message: "must be at least 32 characters in production" });
+  }
+});</code></pre>
+<pre><code>function parseEnv(source) {
+  const result = schema.<span class="k">safeParse</span>(source);
+  if (!result.success) {
+    <span class="c">// name and rule, never the value</span>
+    const problems = result.error.issues
+      .map(i =&gt; `  - ${i.path.join(".")}: ${i.message}`)
+      .join("\n");
+    throw new Error(
+      `Invalid environment configuration:\n${problems}`);
+  }
+  const env = result.data;
+  return Object.<span class="k">freeze</span>({
+    env: env.NODE_ENV,
+    isProduction: env.NODE_ENV === "production",
+    port: env.PORT,
+    mongoUri: env.MONGO_URI,
+    jwt: Object.freeze({ secret: env.JWT_SECRET,
+                         expiresIn: env.JWT_EXPIRES_IN })
+  });
+}</code></pre>
+</div>
+<p>Later steps added <code>LOG_LEVEL</code>, <code>CORS_ORIGINS</code>, <code>TRUST_PROXY</code>, <code>RATE_LIMIT_*</code> and <code>SHUTDOWN_TIMEOUT_MS</code> to the same schema. That's the point of having one: every new setting gets the same checks and shows up in one list.</p>
+</div>
+</section>
+
+<section class="band sea" id="how">
+<div class="wrap two">
+<div>
+<h2>How it works</h2>
+<ol class="steps">
+<li><code>server.js</code> loads <code>.env</code> with dotenv, then requires <code>./config</code> inside a <code>try</code>.</li>
+<li><code>config/index.js</code> calls <code>parseEnv(process.env)</code>. zod's <code>safeParse</code> runs every rule and collects <i>all</i> the failures instead of stopping at the first.</li>
+<li>On success, the parsed values (numbers already numbers, defaults filled in) go into an object frozen with <code>Object.freeze</code>, so no module can change a setting at runtime.</li>
+<li>On failure, <code>server.js</code> prints the message with <code>console.error</code>, the one place outside the logger allowed to, because the logger needs config to exist, and exits with code 1.</li>
+</ol>
+</div>
+<div>
+<h3>Why <code>parseEnv</code> takes an argument</h3>
+<p>It never reads <code>process.env</code> itself. Tests pass a plain object, such as <code>{ PORT: "abc", ... }</code>, and check the result. They don't have to change and restore global state, and they can run in any order.</p>
+<h3>Why the result is frozen</h3>
+<p>A module that writes <code>config.port = 4000</code> by mistake would change it for everyone. A frozen object ignores the write (or throws in strict mode), so config means "what was validated at boot".</p>
+</div>
+</div>
+</section>
+
+<section class="band" id="why">
+<div class="wrap two">
+<div>
+<h2>Why it's useful: fail fast, at the deploy</h2>
+<p>A wrong setting should break the deploy where you can see it, not the first customer's login an hour later. With validation at boot, a bad release never becomes healthy, so the platform keeps the old version running. That works well with step 6's readiness check.</p>
+<p>The error names every problem at once, so you fix them in one go instead of one crash at a time.</p>
+</div>
+<div>
+<h3>Costs and limits</h3>
+<ul>
+<li>One small dependency (zod) and one file to keep up to date.</li>
+<li>It checks format, not truth. A well-formed <code>MONGO_URI</code> can still point at a database that's down. The connection check in <code>config/db.js</code> and <code>/health/ready</code> cover that.</li>
+<li>Secrets still come from a <code>.env</code> file. A secrets manager is a later-phase topic.</li>
+</ul>
+</div>
+</div>
+</section>
+
+<section class="band sea" id="proof">
+<div class="wrap">
+<h2>Proof</h2>
+<p><code>tests/config.test.js</code> started with 12 tests. They cover:</p>
+<ul>
+<li>defaults</li>
+<li><code>PORT</code> coercion, with <code>abc</code> and <code>70000</code> refused</li>
+<li><code>mongodb+srv://</code> URIs accepted, and a URI without a scheme refused</li>
+<li>an unknown <code>NODE_ENV</code> such as <code>staging</code> refused</li>
+<li><code>JWT_EXPIRES_IN=3600</code>, with no unit, refused</li>
+<li>the short secret, refused in production only</li>
+<li>several problems reported together</li>
+<li>the frozen result</li>
+<li>a secret value never appearing in the error message</li>
+</ul>
+<p>Later steps added tests for their own settings to the same file.</p>
+</div>
+</section>
+
+<section class="band" id="run">
+<div class="wrap two">
+<div>
+<h2>Run it yourself</h2>
+<pre><code><span class="c"># PowerShell: a variable set in the shell beats .env</span>
+$env:PORT = "abc"; npm start
+<span class="c"># Invalid environment configuration:</span>
+<span class="c">#   - PORT: Invalid input: expected number, received NaN</span>
+Remove-Item Env:PORT
+
+npx jest tests/config.test.js</code></pre>
+</div>
+<div id="lessons">
+<h2>Lessons</h2>
+<ul>
+<li><b>Env values are always strings.</b> Coerce and check them; never trust <code>|| default</code>.</li>
+<li><b>One place for defaults:</b> the schema.</li>
+<li><b>Never echo values in config errors.</b> Logs get shipped elsewhere.</li>
+<li><b>Per-environment rules</b> with <code>superRefine</code>: a short secret is fine on a laptop and refused in production.</li>
+<li><b>Pure functions are easy to test:</b> pass the env in, don't read it inside.</li>
+</ul>
+</div>
+</div>
+<p class="foot wrap">Week 1, step 1: env validation and config module. Branch <code>week-01-production-basics</code>, commit <code>28764a5</code>, tag <code>week-01-step-01</code>, 7 December 2026.</p>
+</section>
+
+</body>
+</html>
