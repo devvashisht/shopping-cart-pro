@@ -21,6 +21,7 @@ describe("parseEnv", () => {
             corsOrigins: [],
             trustProxy: 0,
             rateLimit: { apiMax: 300, authMax: 10 },
+            shutdownTimeoutMs: 8000,
             mongoUri: "mongodb://127.0.0.1:27017/shop",
             jwt: { secret: "dev-secret", expiresIn: "1h" }
         });
@@ -54,6 +55,11 @@ describe("parseEnv", () => {
         ["TRUST_PROXY", "-1"],
         ["RATE_LIMIT_AUTH_MAX", "0"],
         ["RATE_LIMIT_API_MAX", "lots"],
+        // Under a second can't finish a request; over two minutes outlives
+        // any orchestrator's patience (Kubernetes kills after 30 s by default)
+        ["SHUTDOWN_TIMEOUT_MS", "500"],
+        ["SHUTDOWN_TIMEOUT_MS", "300000"],
+        ["SHUTDOWN_TIMEOUT_MS", "10s"],
         // jsonwebtoken reads a unitless string as milliseconds: "3600" is 3.6 s
         ["JWT_EXPIRES_IN", "3600"]
     ])("rejects %s=%s", (name, value) => {
@@ -80,6 +86,10 @@ describe("parseEnv", () => {
 
         expect(config.trustProxy).toBe(1);
         expect(config.rateLimit).toEqual({ apiMax: 1000, authMax: 5 });
+    });
+
+    test("reads SHUTDOWN_TIMEOUT_MS as a number of milliseconds", () => {
+        expect(parseEnv({ ...validEnv, SHUTDOWN_TIMEOUT_MS: "25000" }).shutdownTimeoutMs).toBe(25000);
     });
 
     test("logs nothing under test unless LOG_LEVEL says otherwise", () => {

@@ -27,7 +27,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 | 8 | ~~No rate limit on login (brute force)~~ fixed in week 1 | `routes/authRoutes.js` | 1 |
 | 9 | ~~Socket.IO CORS allows any origin (`*`)~~ fixed in week 1 | `socket.js` | 1 |
 | 10 | `GET /api/products` returns everything, no pagination | `controllers/productController.js` | 3 |
-| 11 | No graceful shutdown: deploys cut off requests and sockets | `server.js` | 1 |
+| 11 | ~~No graceful shutdown: deploys cut off requests and sockets~~ fixed in week 1 | `server.js` | 1 |
 | 12 | Rate-limit counters live in each process's memory: reset on restart, and N servers allow N× the attempts | `middleware/rateLimit.js` | 5 |
 | 13 | Auth limit is per IP only: many IPs (a botnet) can still guess one account's password | `middleware/rateLimit.js` | 2 |
 
@@ -40,8 +40,8 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 - [x] Rate limiting with `express-rate-limit`, strict on `/api/auth/*` (fixes #8)
 - [ ] Schema validation per route (`zod` / `joi`), NoSQL operator injection
 - [x] Atomic cart updates with `findOneAndUpdate` / `$inc` / upsert (fixes #2, #3) + a concurrency test
-- [ ] Graceful shutdown on `SIGTERM` (fixes #11)
-- [ ] `/health/live` vs `/health/ready`
+- [x] Graceful shutdown on `SIGTERM` (fixes #11)
+- [x] `/health/live` vs `/health/ready`
 - [ ] `compression`, `Cache-Control` for static files
 - [ ] ESLint + Prettier (TypeScript later, optional)
 
@@ -100,7 +100,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 - [ ] Multi-stage Dockerfile; docker-compose with app ×3, Mongo replica set, Redis, Nginx
 - [ ] GitHub Actions: lint, test, audit, build, deploy
 - [ ] Deploy to Render / Railway / Fly.io, then AWS (ECS or EC2 + ALB)
-- [ ] Zero-downtime deploys (rolling, blue-green)
+- [ ] Zero-downtime deploys (rolling, blue-green); a drain delay before closing (keep serving while `/health/ready` reports 503, or a Kubernetes `preStop` sleep) so the load balancer notices first
 - [ ] Kubernetes: Deployments, Services, Ingress, probes, HPA, ConfigMaps, Secrets
 - [ ] Backups and restore drills, RPO and RTO
 - [ ] Terraform (optional)

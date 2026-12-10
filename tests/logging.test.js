@@ -95,6 +95,24 @@ describe("request log line", () => {
         expect(lines.filter((l) => l.req).map((l) => l.level)).toEqual([40, 50]);
     });
 
+    // A load balancer polls these every few seconds; logging each success
+    // would bury the real requests
+    test("logs health checks only when they fail, as warn", async () => {
+        const { logger, lines } = captureLogger();
+        const testApp = express();
+        testApp.use(createRequestLogger(logger));
+        testApp.get("/health/live", (req, res) => res.json({}));
+        testApp.get("/health/ready", (req, res) => res.status(503).json({}));
+        testApp.get("/api/health", (req, res) => res.json({}));
+
+        await request(testApp).get("/health/live");
+        await request(testApp).get("/api/health");
+        await request(testApp).get("/health/ready");
+
+        const logged = lines.filter((l) => l.req);
+        expect(logged.map((l) => [l.msg, l.level])).toEqual([["GET /health/ready 503", 40]]);
+    });
+
     test("doesn't log request headers", async () => {
         const { testApp, lines } = appWithRouter();
 

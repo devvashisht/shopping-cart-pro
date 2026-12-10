@@ -14,6 +14,9 @@ const logger = require("../utils/logger");
 // accept only short, plain IDs: a newline could forge fake log lines.
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
+// /health/live, /health/ready and the original /api/health
+const HEALTH_CHECK = /^\/(api\/health|health\/(live|ready))(\?|$)/;
+
 function resolveRequestId(incoming) {
     return typeof incoming === "string" && SAFE_ID.test(incoming)
         ? incoming
@@ -39,7 +42,11 @@ function createRequestLogger(baseLogger) {
 
         // 5xx is our bug, 4xx is usually the client's mistake
         customLogLevel(req, res, error) {
-            if (error || res.statusCode >= 500) return "error";
+            if (error) return "error";
+            // Polled every few seconds by load balancers: log only failures,
+            // and a 503 from /health/ready is expected during a shutdown
+            if (HEALTH_CHECK.test(req.originalUrl)) return res.statusCode < 400 ? "silent" : "warn";
+            if (res.statusCode >= 500) return "error";
             if (res.statusCode >= 400) return "warn";
             return "info";
         },

@@ -11,7 +11,9 @@ const userRoutes = require("./routes/userRoutes");
 const productRoutes = require("./routes/productRoutes");
 const cartRoutes = require("./routes/cartRoutes");
 const pageRoutes = require("./routes/pageRoutes");
+const healthRoutes = require("./routes/healthRoutes");
 const requestLogger = require("./middleware/requestLogger");
+const { closeConnectionWhileShuttingDown } = require("./middleware/shutdown");
 const { securityHeaders, corsPolicy } = require("./middleware/security");
 const { createApiLimiter, createAuthLimiter } = require("./middleware/rateLimit");
 const config = require("./config");
@@ -25,12 +27,19 @@ app.set("trust proxy", config.trustProxy);
 // First, so every request (even a 404) gets an ID and a log line
 app.use(requestLogger);
 
+// Set by server.js on SIGTERM/SIGINT; read here and by /health/ready
+app.set("shuttingDown", false);
+app.use(closeConnectionWhileShuttingDown);
+
 // Before any route, so every response (pages, API, static files, errors)
 // gets the headers, and CORS preflights are answered here
 app.use(securityHeaders);
 app.use(corsPolicy);
 
-// Health check: before the rate limits, since load balancers poll it often
+// Health checks: before the rate limits, since load balancers poll them often.
+// /api/health is the original check, kept for existing callers; it answers
+// the same question as /health/live.
+app.use("/health", healthRoutes);
 app.get("/api/health", (req, res) => {
     res.json({
         success: true,

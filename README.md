@@ -105,7 +105,9 @@ Authorization: Bearer <token>
 
 | Method | Path | Auth | Body | Description |
 |--------|------|------|------|-------------|
-| GET | `/api/health` | none | | `{ "success": true, "message": "Shopping Cart API is running" }` |
+| GET | `/health/live` | none | | Liveness: 200 `{ "success": true, "message": "Alive" }` whenever the process answers. Doesn't check the database. |
+| GET | `/health/ready` | none | | Readiness: 200 with `data: { database: "connected" }`, or 503 when the database isn't connected or the server is shutting down |
+| GET | `/api/health` | none | | The original check, kept for existing callers: `{ "success": true, "message": "Shopping Cart API is running" }` |
 | POST | `/api/auth/register` | none | `{ name, email, password }` | Create a `customer` account. The password must be at least 8 characters. Returns 201, or 409 if the email is taken. |
 | POST | `/api/auth/login` | none | `{ email, password }` | Returns `{ token, user }`, or 401 for wrong credentials. |
 | GET | `/api/users/profile` | user | | The logged-in user |
@@ -143,6 +145,12 @@ Error status codes:
 - **404:** product or cart item not found
 - **500:** unexpected server error
 
+### Health checks and shutdown
+
+A load balancer or Kubernetes uses the two checks differently: when `/health/live` fails, restart the process; when `/health/ready` fails, stop sending it traffic. None of the health checks are rate limited or cached, and successful ones aren't logged.
+
+On `SIGTERM` (a deploy, `docker stop`) or `SIGINT` (Ctrl+C), the server shuts down gracefully: `/health/ready` starts answering 503, Socket.IO clients are disconnected (they reconnect on their own), new connections are refused, requests already in progress finish, then the database connection closes and the process exits 0. If that takes longer than `SHUTDOWN_TIMEOUT_MS` (default 8000), the remaining connections are cut and it exits 1. Press Ctrl+C twice to exit at once.
+
 ### Example with curl
 
 ```bash
@@ -177,7 +185,7 @@ The tab that made the change also renders straight from the HTTP response, so it
 npm test
 ```
 
-These 111 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 100 MB), and later runs take a few seconds.
+These 208 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 100 MB), and later runs take a few seconds.
 
 | File | Covers |
 |------|--------|
@@ -185,6 +193,8 @@ These 111 tests run against an in-memory MongoDB (mongodb-memory-server), so the
 | `tests/authMiddleware.test.js` | 401 for missing, malformed, expired, wrongly signed, `alg: none` and HS512 tokens, and for deleted users; 403 for a customer on the admin route; 401 on every cart route without a token |
 | `tests/products.test.js` | Product list (empty, newest first, public) and product detail (found, 404, invalid ID) |
 | `tests/pages.test.js` | `/` redirect, `/api/health`, product list page contents and HTML escaping, the other pages render, nav markup, removed test pages return 404 |
+| `tests/health.test.js` | `/health/live` and `/health/ready`: 503 before the database connects and while shutting down, `Cache-Control: no-store`, `Connection: close` during shutdown, not rate limited |
+| `tests/shutdown.test.js` | Graceful shutdown with a real server: in-flight requests finish, new connections are refused, keep-alive doesn't delay the exit, Socket.IO clients are disconnected, the timeout and a second signal exit 1 |
 | `tests/cart.test.js` | Every cart route: totals and subtotals, merging lines, stock limits, invalid quantities and IDs, missing carts and items, deleted products, separate carts per user, and the `cart:updated` emit after each change (with a fake `io`) |
 
 ### End-to-end browser test

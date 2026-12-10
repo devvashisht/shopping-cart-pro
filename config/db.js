@@ -17,4 +17,10 @@ async function connectDB() {
     }
 }
 
+// Used by the graceful shutdown, after the last request has finished
+async function disconnectDB() {
+    await mongoose.connection.close();
+}
+
 module.exports = connectDB;
+module.exports.disconnectDB = disconnectDB;

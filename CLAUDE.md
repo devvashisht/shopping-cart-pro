@@ -51,6 +51,7 @@ Copy `.env.example` to `.env`. Never print or commit `.env` values.
 | `TRUST_PROXY` | no | `0`; number of proxies in front of the app (Express `trust proxy`) |
 | `RATE_LIMIT_API_MAX` | no | `300` requests per IP per 15 min on `/api` |
 | `RATE_LIMIT_AUTH_MAX` | no | `10` failed requests per IP per 15 min on `/api/auth` |
+| `SHUTDOWN_TIMEOUT_MS` | no | `8000`; 1000-120000, how long a shutdown waits for requests in progress |
 
 `config/env.js` validates these with `zod` (`PORT` 1-65535, `MONGO_URI` starts with `mongodb://` or `mongodb+srv://`, `JWT_EXPIRES_IN` needs a unit like `15m`, `JWT_SECRET` 32+ characters in production). Read settings from `require("./config")`, never `process.env`. `server.js` prints every problem and exits with code 1 when validation fails.
 
@@ -61,7 +62,10 @@ A reachable MongoDB is required; the server exits if the connection fails.
 - `app.js` - Express app: middleware, views, route mounting, 404 and error handlers. Exported without listening or connecting to MongoDB, so tests can import it
 - `socket.js` - `initSocket(httpServer)`: Socket.IO JWT handshake, `user:<id>` rooms, initial `cart:updated`
 - `config/index.js` - the validated, frozen config (`parseEnv(process.env)` from `config/env.js`)
-- `server.js` - entry point: loads `.env`, validates config, attaches Socket.IO and `app.set("io", io)`, connects to MongoDB, listens
+- `server.js` - entry point: loads `.env`, validates config, attaches Socket.IO and `app.set("io", io)`, registers `SIGTERM`/`SIGINT` handlers, connects to MongoDB, listens
+- `utils/shutdown.js` - `createShutdown({ app, server, io, closeDatabase, logger, timeoutMs, exit })`: sets `app.set("shuttingDown", true)`, `io.close()` (disconnects sockets, then `server.close()`), closes idle keep-alive connections every 100 ms, waits for requests in progress, closes the database, exits 0. Timeout or a second signal: `closeAllConnections()`, exit 1
+- `routes/healthRoutes.js` - `/health/live` (process only, never the database) and `/health/ready` (503 when `mongoose.connection` isn't connected or `shuttingDown`); `Cache-Control: no-store`
+- `middleware/shutdown.js` - `Connection: close` on responses while `shuttingDown`
 - `config/db.js` - Mongoose connection
 - `models/` - `User`, `Product`, `Cart` (one cart per user)
 - `routes/`, `controllers/` - API; page routes in `routes/pageRoutes.js` query models directly
@@ -89,7 +93,7 @@ A reachable MongoDB is required; the server exits if the connection fails.
 | PATCH | `/api/cart/items/:productId` | user; `{ action: "increase" \| "decrease" }` |
 | DELETE | `/api/cart/items/:productId` | user |
 
-Pages: `/products`, `/cart`, `/login`, `/register`. `/` redirects to `/products`; `GET /api/health` returns a JSON status message.
+Pages: `/products`, `/cart`, `/login`, `/register`. `/` redirects to `/products`. Health: `GET /health/live`, `GET /health/ready` (503 when not ready), and the original `GET /api/health`; all three are mounted before the rate limiters, and the request logger logs them only when they fail (as `warn`).
 
 ## Auth
 
@@ -127,4 +131,6 @@ Pages: `/products`, `/cart`, `/login`, `/register`. `/` redirects to `/products`
 - Stock is checked when adding or increasing, but never reserved or decremented.
 - `getCartSummary` removes items whose product was deleted. Reseeding changes product IDs, so it empties existing carts this way.
 - Browsers don't apply CORS to WebSockets, so Socket.IO checks `Origin` itself in `allowRequest`. Clients with no `Origin` (Node, tests) are allowed and still need a JWT.
+- `server.close()` alone waits up to Node's 5 s `keepAliveTimeout` for a keep-alive connection that was busy when it was called; the 100 ms idle sweep in `utils/shutdown.js` avoids that, and `tests/shutdown.test.js` checks it.
+- Windows can't send a real `SIGTERM` to another process (`kill` terminates it at once), and nodemon on Windows kills rather than signals. Ctrl+C in the terminal sends a real `SIGINT`. To script it, call `process.emit("SIGTERM")` inside the process; a `-r` preload also runs in pino-pretty's worker thread, so guard it with `isMainThread`.
 - `socket.io-client` is listed in dependencies but the browser loads the client from `/socket.io/socket.io.js`.

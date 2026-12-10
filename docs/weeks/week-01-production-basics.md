@@ -74,11 +74,25 @@ Harden the single-server app before scaling it: config, logging, security header
   | Add in 2 tabs, empty cart | one tab shows "Internal server error" |
   | 5 tabs add at once | quantity 4 instead of 6 |
   | `+` in 2 cart tabs | quantity 2 instead of 3 |
-  | 1 unit left, 3 tabs add it | all 3 told "Product added": **the cart went over stock** |
+  | 1 unit left, 3 tabs add it | all 3 told "Product added", though only 1 unit was left (the test stops there; the final quantity wasn't checked) |
   | `×` in 2 tabs | one tab shows "Internal server error" |
   | `−` at quantity 1 in 2 tabs | 500 |
 
   The new code passes all 6, with no 5xx and no browser errors.
+
+### 6. Graceful shutdown and health checks (fixes #11)
+
+- `routes/healthRoutes.js`, mounted at `/health` before the rate limiters:
+  - `/health/live`: 200 whenever the process answers. It doesn't check the database on purpose: if MongoDB is down, restarting every app server doesn't help.
+  - `/health/ready`: 200 with `data: { database: "connected" }`; 503 when `mongoose.connection` isn't connected, or while shutting down (checked first).
+  - Both send `Cache-Control: no-store`. `/api/health` is kept unchanged for existing callers.
+- `utils/shutdown.js`: `createShutdown(...)` returns `shutdown(signal)`. In order: set `app.set("shuttingDown", true)`, `io.close()` (disconnects every socket, then `server.close()`: no new connections, wait for open ones), close the database, exit 0. A timer (`SHUTDOWN_TIMEOUT_MS`, default 8000) cuts the remaining connections with `closeAllConnections()` and exits 1; a second signal exits 1 at once. Everything is passed in, so the tests use a real server with a fake `exit`.
+- `server.js` calls it on `SIGTERM` and `SIGINT`. `config/db.js` gains `disconnectDB`.
+- `middleware/shutdown.js`: responses say `Connection: close` while shutting down, so clients open a new connection (to another instance) for their next request.
+- `middleware/requestLogger.js`: successful health checks aren't logged; failing ones log as `warn`.
+- New `SHUTDOWN_TIMEOUT_MS` setting (1000-120000). The 8 s default is under `docker stop`'s 10 s grace period.
+- `tests/health.test.js` (8 tests) and `tests/shutdown.test.js` (8 tests), plus 4 config tests and 1 logging test; 208 tests in all. All 16 health and shutdown tests passed 5 runs in a row. With the idle sweep disabled, 2 shutdown tests failed (exit 6010 ms after the last response; the in-flight test hit its 5 s timeout).
+- Checked live: the real `server.js` against an in-memory MongoDB, health checks return the bodies above, and `SIGTERM` (raised in-process) logged "Shutting down", "HTTP server closed", "Database connection closed", "Shutdown complete" within 7 ms and exited 0. The Atlas URI in `.env` didn't connect within 30 s from this machine, so the live check didn't use it.
 
 ## What I learned
 
@@ -117,9 +131,18 @@ Harden the single-server app before scaling it: config, logging, security header
 - **In the browser, races come from tabs and devices, not double-clicks.** The buttons disable themselves while a request runs, so one tab never overlaps itself; two tabs or a phone and a laptop do.
 - **Make concurrency deterministic in tests.** Clicking in several tabs only *sometimes* overlaps on the server. Holding the requests at a gate (`context.route`) and releasing them together makes the race happen on every run.
 - **`route.continue()` resolves when the request is sent, not answered.** The first version read the cart too early and saw quantity 1; waiting for `request().response()` fixed it.
-- **Prove a test can fail.** Running the browser test against the old code (all 6 fail) shows it actually detects the bugs; a test that has only ever passed proves little. It also exposed a bug not on the list: concurrent adds could push the cart over the stock limit.
+- **Prove a test can fail.** Running the browser test against the old code (all 6 fail) shows it actually detects the bugs; a test that has only ever passed proves little. It also exposed a bug not on the list: with 1 unit left, three simultaneous adds were all told "Product added to cart". Only the messages were checked; the overwriting saves most likely kept the quantity at the stock, silently losing two adds.
 - **Write the failing test first, and see it fail for the right reason.** Before the fix, the socket test showed an evil origin getting as far as the JWT check over both WebSocket and polling.
+- **Liveness and readiness are different questions with different reactions.** Not live: restart me. Not ready: send traffic elsewhere, but leave me running. Putting the database in liveness turns a database outage into every app server restarting in a loop.
+- **Exiting on SIGTERM is the default, and it's wrong for a server.** Node exits at once, cutting off any request mid-way; the user sees a network error on a deploy that should be invisible.
+- **`server.close()` stops new connections but waits for the open ones**, including keep-alive connections. Node 19+ closes the *idle* ones when `close()` is called, but one that was busy becomes idle after its response and then waits for `keepAliveTimeout` (5 s). Measured: the response came at 360 ms, `close()` finished at 6.4 s. `closeIdleConnections()` every 100 ms fixed it.
+- **Always have a deadline.** A request that never finishes would block a deploy forever; after the timeout, `closeAllConnections()` and exit 1. Keep the timeout under the platform's own (`docker stop` 10 s, Kubernetes 30 s), or it gets SIGKILLed first and the logs never say why.
+- **Exit exactly once.** The timeout, an error, a second signal and the normal path can all race to finish; one `finish(code)` guard handles it. A test caught the normal path still closing the database after the timeout had already exited.
+- **Socket.IO disconnect reasons matter.** `io.close()` gives clients "transport close", after which the client library reconnects by itself; a server-side `socket.disconnect()` gives "io server disconnect", after which it doesn't.
+- **Check that a test can fail.** Supertest sends `Connection: close` on every request, so the first "responses say Connection: close" test passed before any code existed. Sending `keep-alive` made it meaningful.
+- **Windows has no real SIGTERM between processes**; `kill` terminates. Ctrl+C is a real SIGINT. A `-r` preload also runs in worker threads (pino-pretty's), which crashed the first live check.
 
 ## Open questions
 
-_(fill in as we go)_
+- **Drain delay.** Readiness turns 503 and the server stops accepting in the same instant, so a load balancer that polls `/health/ready` never sees the 503 before connections are refused. Behind a balancer, keep serving for a few seconds while reporting 503 (or use a Kubernetes `preStop` sleep). Phase 7, zero-downtime deploys.
+- **Readiness reads `readyState`, not a live ping.** A dead MongoDB is noticed at the driver's next heartbeat (about 10 s). A `ping` per check is more exact but costs a round trip every few seconds per instance.

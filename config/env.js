@@ -48,6 +48,11 @@ const schema = z
         RATE_LIMIT_API_MAX: z.coerce.number().int().min(1).default(300),
         RATE_LIMIT_AUTH_MAX: z.coerce.number().int().min(1).default(10),
 
+        // How long a shutdown waits for in-flight requests before cutting
+        // them off. Keep it below the platform's own limit, or the platform
+        // kills the process first: `docker stop` waits 10 s, Kubernetes 30 s.
+        SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(8000),
+
         MONGO_URI: z
             .string({ error: "is required" })
             .regex(/^mongodb(\+srv)?:\/\//, "must start with mongodb:// or mongodb+srv://"),
@@ -98,6 +103,7 @@ function parseEnv(source) {
             apiMax: env.RATE_LIMIT_API_MAX,
             authMax: env.RATE_LIMIT_AUTH_MAX
         }),
+        shutdownTimeoutMs: env.SHUTDOWN_TIMEOUT_MS,
         mongoUri: env.MONGO_URI,
         jwt: Object.freeze({
             secret: env.JWT_SECRET,

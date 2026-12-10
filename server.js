@@ -19,6 +19,8 @@ const logger = require("./utils/logger");
 const app = require("./app");
 const initSocket = require("./socket");
 const connectDB = require("./config/db");
+const { disconnectDB } = connectDB;
+const { createShutdown } = require("./utils/shutdown");
 
 const PORT = config.port;
 
@@ -28,6 +30,21 @@ const io = initSocket(server);
 
 // Cart controllers emit "cart:updated" through this instance
 app.set("io", io);
+
+// SIGTERM: a deploy, `docker stop`, Kubernetes. SIGINT: Ctrl+C.
+// Finish the requests in progress, then close the database and exit.
+const shutdown = createShutdown({
+    app,
+    server,
+    io,
+    closeDatabase: disconnectDB,
+    logger,
+    timeoutMs: config.shutdownTimeoutMs,
+    exit: (code) => process.exit(code)
+});
+
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
 
 // Connect database before starting server
 async function startServer() {
