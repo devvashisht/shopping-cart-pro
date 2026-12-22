@@ -12,6 +12,7 @@ const cartRoutes = require("./routes/cartRoutes");
 const pageRoutes = require("./routes/pageRoutes");
 const healthRoutes = require("./routes/healthRoutes");
 const requestLogger = require("./middleware/requestLogger");
+const errorHandler = require("./middleware/errorHandler");
 const { closeConnectionWhileShuttingDown } = require("./middleware/shutdown");
 const { securityHeaders, corsPolicy } = require("./middleware/security");
 const { createApiLimiter, createAuthLimiter } = require("./middleware/rateLimit");
@@ -52,7 +53,7 @@ app.use("/api", createApiLimiter());
 app.use("/api/auth", createAuthLimiter());
 
 // Body parsers. JSON bodies can hold objects such as { "$ne": null }, so
-// every controller checks types before querying (NoSQL operator injection).
+// every route validates them with a schema first (NoSQL operator injection).
 // Form bodies are kept flat: with extended: true, the qs library would turn
 // email[$regex]=. into { email: { $regex: "." } }. Our pages send JSON only.
 app.use(express.json());
@@ -86,20 +87,7 @@ app.use((req, res) => {
     });
 });
 
-// Error handling middleware
-app.use((err, req, res, next) => {
-    // req.log adds this request's ID; "err" gets pino's error serializer
-    // (type, message, stack)
-    req.log.error({ err }, "Unhandled error");
-
-    if (res.headersSent) {
-        return next(err);
-    }
-
-    res.status(500).json({
-        success: false,
-        message: "Internal server error"
-    });
-});
+// Last: 4xx for unreadable requests, 500 for everything else
+app.use(errorHandler);
 
 module.exports = app;

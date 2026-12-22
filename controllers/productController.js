@@ -18,7 +18,7 @@ async function getProducts(req, res, next) {
 // GET SINGLE PRODUCT
 async function getProduct(req, res, next) {
     try {
-        const product = await Product.findById(req.params.id);
+        const product = await Product.findById(req.valid.params.id);
 
         if (!product) {
             return res.status(404).json({
@@ -32,13 +32,6 @@ async function getProduct(req, res, next) {
             data: product
         });
     } catch (error) {
-        if (error.name === "CastError") {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid product ID"
-            });
-        }
-
         next(error);
     }
 }

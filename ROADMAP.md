@@ -39,7 +39,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 - [x] Security headers with `helmet`, including CSP
 - [x] Restrict CORS for Express and Socket.IO (fixes #9)
 - [x] Rate limiting with `express-rate-limit`, strict on `/api/auth/*` (fixes #8)
-- [ ] Schema validation per route (`zod` / `joi`), NoSQL operator injection
+- [x] Schema validation per route (`zod` / `joi`), NoSQL operator injection
 - [x] Atomic cart updates with `findOneAndUpdate` / `$inc` / upsert (fixes #2, #3) + a concurrency test
 - [x] Graceful shutdown on `SIGTERM` (fixes #11)
 - [x] `/health/live` vs `/health/ready`

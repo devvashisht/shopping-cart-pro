@@ -108,7 +108,7 @@ Authorization: Bearer <token>
 | GET | `/health/live` | none | | Liveness: 200 `{ "success": true, "message": "Alive" }` whenever the process answers. Doesn't check the database. |
 | GET | `/health/ready` | none | | Readiness: 200 with `data: { database: "connected" }`, or 503 when the database isn't connected or the server is shutting down |
 | GET | `/api/health` | none | | The original check, kept for existing callers: `{ "success": true, "message": "Shopping Cart API is running" }` |
-| POST | `/api/auth/register` | none | `{ name, email, password }` | Create a `customer` account. The password must be at least 8 characters. Returns 201, or 409 if the email is taken. |
+| POST | `/api/auth/register` | none | `{ name, email, password }` | Create a `customer` account. The password must be at least 8 characters and at most 72 bytes (bcrypt's limit). Returns 201, or 409 if the email is taken. |
 | POST | `/api/auth/login` | none | `{ email, password }` | Returns `{ token, user }`, or 401 for wrong credentials. |
 | GET | `/api/users/profile` | user | | The logged-in user |
 | GET | `/api/users/admin` | admin | | Example route restricted by role (403 for customers) |
@@ -139,11 +139,27 @@ Prices are in Indian rupees (INR).
 
 Error status codes:
 
-- **400:** invalid input, an invalid ID, or not enough stock
+- **400:** invalid input, an invalid ID, malformed JSON, or not enough stock
 - **401:** missing, invalid or expired token
 - **403:** wrong role
 - **404:** product or cart item not found
+- **413:** request body over 100 KB
 - **500:** unexpected server error
+
+Invalid input lists every bad field. `message` is always the first one:
+
+```json
+{
+  "success": false,
+  "message": "Name is required",
+  "errors": [
+    { "field": "name", "message": "Name is required" },
+    { "field": "email", "message": "Please enter a valid email" }
+  ]
+}
+```
+
+Other errors, such as not enough stock, have only `success` and `message`.
 
 ### Health checks and shutdown
 
@@ -185,7 +201,7 @@ The tab that made the change also renders straight from the HTTP response, so it
 npm test
 ```
 
-These 224 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 100 MB), and later runs take a few seconds.
+These 246 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 100 MB), and later runs take a few seconds.
 
 | File | Covers |
 |------|--------|
@@ -196,6 +212,8 @@ These 224 tests run against an in-memory MongoDB (mongodb-memory-server), so the
 | `tests/health.test.js` | `/health/live` and `/health/ready`: 503 before the database connects and while shutting down, `Cache-Control: no-store`, `Connection: close` during shutdown, not rate limited |
 | `tests/shutdown.test.js` | Graceful shutdown with a real server: in-flight requests finish, new connections are refused, keep-alive doesn't delay the exit, Socket.IO clients are disconnected, the timeout and a second signal exit 1 |
 | `tests/nosqlInjection.test.js` | NoSQL operator injection: `$ne`, `$gt` and `$regex` objects in every body field and form body, and `$ne` as a route ID, all refused with 400; what `mongoose.sanitizeFilter` does to an operator |
+| `tests/validation.test.js` | Schema validation: the 400 shape with every bad field listed, unknown fields dropped, 401 before 400, the `validate` middleware, and the 72-byte password limit |
+| `tests/errorHandler.test.js` | Malformed JSON (400), a body that is too large (413), a badly encoded URL (400), an unsupported charset (415); request bodies never logged; real errors still 500 |
 | `tests/cart.test.js` | Every cart route: totals and subtotals, merging lines, stock limits, invalid quantities and IDs, missing carts and items, deleted products, separate carts per user, and the `cart:updated` emit after each change (with a fake `io`) |
 
 ### End-to-end browser test
@@ -236,7 +254,8 @@ shopping-cart/
 ├── models/                 User, Product, Cart (one per user)
 ├── controllers/            auth, product and cart logic
 ├── routes/                 API routes and EJS page routes
-├── middleware/             authenticateUser, authorizeRoles
+├── middleware/             Auth, validation, rate limits, security headers, logging, error handler
+├── schemas/                zod schemas for request bodies and URL parameters
 ├── utils/cartSummary.js    Builds the cart summary used by the API and sockets
 ├── views/                  EJS pages and header/footer partials
 ├── public/css, public/js   Styles and one browser script per page; cart-live.js holds the socket

@@ -55,20 +55,18 @@ describe("POST /api/auth/register", () => {
     });
 
     test.each([
-        ["name is missing", { email: "a@example.com", password: "password123" }],
-        ["email is missing", { name: "A", password: "password123" }],
-        ["password is missing", { name: "A", email: "a@example.com" }],
-        ["name is blank", { name: "   ", email: "a@example.com", password: "password123" }],
-        ["email is not a string", { name: "A", email: 123, password: "password123" }],
-        ["password is not a string", { name: "A", email: "a@example.com", password: 12345678 }]
-    ])("returns 400 when %s", async (_, body) => {
+        ["Name is required", { email: "a@example.com", password: "password123" }],
+        ["Email is required", { name: "A", password: "password123" }],
+        ["Password is required", { name: "A", email: "a@example.com" }],
+        ["Name is required", { name: "   ", email: "a@example.com", password: "password123" }],
+        ["Email must be a string", { name: "A", email: 123, password: "password123" }],
+        ["Password must be a string", { name: "A", email: "a@example.com", password: 12345678 }]
+    ])("returns 400 %p", async (message, body) => {
         const res = await request(app).post("/api/auth/register").send(body);
 
         expect(res.status).toBe(400);
-        expect(res.body).toEqual({
-            success: false,
-            message: "Name, email and password are required"
-        });
+        expect(res.body).toMatchObject({ success: false, message });
+        expect(res.body.errors).toHaveLength(1);
     });
 
     test("returns 400 when the request has no body", async () => {
@@ -151,16 +149,16 @@ describe("POST /api/auth/login", () => {
     });
 
     test.each([
-        ["email is missing", { password: PASSWORD }],
-        ["password is missing", { email: "login@example.com" }],
-        ["password is empty", { email: "login@example.com", password: "" }],
-        ["email is blank", { email: "   ", password: PASSWORD }],
-        ["email is not a string", { email: ["login@example.com"], password: PASSWORD }]
-    ])("returns 400 when %s", async (_, body) => {
+        ["Email is required", { password: PASSWORD }],
+        ["Password is required", { email: "login@example.com" }],
+        ["Password is required", { email: "login@example.com", password: "" }],
+        ["Email is required", { email: "   ", password: PASSWORD }],
+        ["Email must be a string", { email: ["login@example.com"], password: PASSWORD }]
+    ])("returns 400 %p", async (message, body) => {
         const res = await request(app).post("/api/auth/login").send(body);
 
         expect(res.status).toBe(400);
-        expect(res.body.message).toBe("Email and password are required");
+        expect(res.body.message).toBe(message);
     });
 
     test("returns 400 when the request has no body", async () => {
