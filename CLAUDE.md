@@ -119,7 +119,8 @@ Pages: `/products`, `/cart`, `/login`, `/register`. `/` redirects to `/products`
 ## Conventions
 
 - Controllers are `async (req, res, next)`, return `{ success, message?, data? }` (auth returns `user` and `token`), and pass unexpected errors to `next(error)`.
-- Validate input and ObjectIds before querying.
+- Validate input and ObjectIds before querying. Check that every body field is the type you expect (`typeof x === "string"`) before it goes into a filter: a JSON body can carry `{ "$ne": null }` or `{ "$regex": "." }`, which MongoDB reads as operators (NoSQL operator injection). `tests/nosqlInjection.test.js` covers every route; add cases for new ones.
+- For a lookup built from user input, wrap the filter in `mongoose.sanitizeFilter(...)` as a backstop (login and register do). Never set it globally: it also wraps the cart's own `$elemMatch`/`$lte`/`$ne` filters, and every add to cart fails. Form bodies are parsed with `extended: false`, so `a[$ne]=1` stays a flat key.
 - Read the body as `req.body || {}`: Express 5 leaves `req.body` undefined when no JSON body is sent, and destructuring it directly returns 500 instead of 400.
 - Build dynamic DOM with `textContent` and `createElement`; use `<%= %>` in views.
 - The CSP allows scripts, styles, `fetch` and sockets from this server only (images also from any `https:` URL). No inline `<script>`, `<style>`, `style="…"` or `onclick=`: put code in `public/js/` and styles in `public/css/style.css`. A new external host must be added to `middleware/security.js`.
