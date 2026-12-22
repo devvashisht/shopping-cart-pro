@@ -1,4 +1,3 @@
-
 const os = require("os");
 const mongoose = require("mongoose");
 
@@ -15,18 +14,14 @@ async function connectTestDB() {
     });
 
     // Build unique indexes (User.email, Cart.user) before tests run
-    await Promise.all(
-        Object.values(mongoose.models).map(model => model.init())
-    );
+    await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
 }
 
 // Empty every collection between tests, keeping indexes
 async function clearTestDB() {
     const collections = await mongoose.connection.db.collections();
 
-    await Promise.all(
-        collections.map(collection => collection.deleteMany({}))
-    );
+    await Promise.all(collections.map((collection) => collection.deleteMany({})));
 }
 
 async function disconnectTestDB() {

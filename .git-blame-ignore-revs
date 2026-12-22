@@ -1,0 +1,6 @@
+# Formatting-only commits, skipped by `git blame` so it shows the real change
+# behind each line. Use: git config blame.ignoreRevsFile .git-blame-ignore-revs
+# (GitHub's blame view reads this file automatically.)
+
+# Format the codebase with Prettier (week 2, step 1)
+bcd3a15b06b2ad9cb48f389b931c707ead9134ab

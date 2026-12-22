@@ -1,4 +1,3 @@
-
 const cartItemsContainer = document.getElementById("cart-items");
 const totalItemsElement = document.getElementById("total-items");
 const totalPriceElement = document.getElementById("total-price");
@@ -19,27 +18,23 @@ function formatPrice(price) {
 function showMessage(message, type = "success") {
     cartMessage.textContent = message;
 
-    cartMessage.className =
-        type === "error" ? "error-message" : "success-message";
+    cartMessage.className = type === "error" ? "error-message" : "success-message";
 }
 
 // Fetch cart from backend
 async function loadCart() {
-
     if (!token) {
-        cartItemsContainer.textContent =
-            "Please login to view your shopping cart.";
+        cartItemsContainer.textContent = "Please login to view your shopping cart.";
 
         document.getElementById("cart-summary").style.display = "none";
         return;
     }
 
     try {
-
         const response = await fetch("/api/cart", {
             method: "GET",
             headers: {
-                "Authorization": `Bearer ${token}`
+                Authorization: `Bearer ${token}`
             }
         });
 
@@ -56,12 +51,9 @@ async function loadCart() {
         }
 
         renderCart(result.data);
-
     } catch (error) {
-
         cartItemsContainer.textContent = error.message;
         showMessage(error.message, "error");
-
     }
 }
 
@@ -88,24 +80,19 @@ function createCell(tag, className) {
 
 // Render cart products as a table: Item | Quantity | Price | Actions
 function renderCart(cart) {
-
     cartItemsContainer.innerHTML = "";
 
-    const items = (cart.items || []).filter(item => item.product);
+    const items = (cart.items || []).filter((item) => item.product);
 
     if (items.length === 0) {
-
-        cartItemsContainer.textContent =
-            "Your shopping cart is empty.";
-
+        cartItemsContainer.textContent = "Your shopping cart is empty.";
     } else {
-
         const table = document.createElement("table");
         table.className = "cart-table";
 
         const headRow = document.createElement("tr");
 
-        ["Item", "Quantity", "Price", "Actions"].forEach(heading => {
+        ["Item", "Quantity", "Price", "Actions"].forEach((heading) => {
             const th = document.createElement("th");
             th.scope = "col";
             th.textContent = heading;
@@ -117,8 +104,7 @@ function renderCart(cart) {
 
         const tbody = document.createElement("tbody");
 
-        items.forEach(item => {
-
+        items.forEach((item) => {
             const product = item.product;
 
             const row = document.createElement("tr");
@@ -177,8 +163,7 @@ function renderCart(cart) {
             subtotal.textContent = formatPrice(item.subtotal);
 
             const unitPrice = document.createElement("small");
-            unitPrice.textContent =
-                `${formatPrice(product.price)} each`;
+            unitPrice.textContent = `${formatPrice(product.price)} each`;
 
             priceCell.append(subtotal, unitPrice);
 
@@ -197,25 +182,20 @@ function renderCart(cart) {
 
             row.append(itemCell, quantityCell, priceCell, actionsCell);
             tbody.appendChild(row);
-
         });
 
         table.append(thead, tbody);
         cartItemsContainer.appendChild(table);
-
     }
 
     // Update cart summary
     totalItemsElement.textContent = cart.totalItems || 0;
 
-    totalPriceElement.textContent =
-        formatPrice(cart.totalPrice || 0);
-
+    totalPriceElement.textContent = formatPrice(cart.totalPrice || 0);
 }
 
 // Handle all cart buttons
 cartItemsContainer.addEventListener("click", async (event) => {
-
     const button = event.target.closest("button[data-action]");
 
     if (!button) return;
@@ -226,38 +206,27 @@ cartItemsContainer.addEventListener("click", async (event) => {
     button.disabled = true;
 
     try {
-
         let response;
 
         if (action === "increase" || action === "decrease") {
+            response = await fetch(`/api/cart/items/${productId}`, {
+                method: "PATCH",
 
-            response = await fetch(
-                `/api/cart/items/${productId}`,
-                {
-                    method: "PATCH",
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${token}`
+                },
 
-                    headers: {
-                        "Content-Type": "application/json",
-                        "Authorization": `Bearer ${token}`
-                    },
-
-                    body: JSON.stringify({ action })
-                }
-            );
-
+                body: JSON.stringify({ action })
+            });
         } else if (action === "remove") {
+            response = await fetch(`/api/cart/items/${productId}`, {
+                method: "DELETE",
 
-            response = await fetch(
-                `/api/cart/items/${productId}`,
-                {
-                    method: "DELETE",
-
-                    headers: {
-                        "Authorization": `Bearer ${token}`
-                    }
+                headers: {
+                    Authorization: `Bearer ${token}`
                 }
-            );
-
+            });
         }
 
         if (response.status === 401) {
@@ -275,15 +244,11 @@ cartItemsContainer.addEventListener("click", async (event) => {
 
         // The response carries the updated cart; other tabs get it over Socket.IO
         renderCart(result.data);
-
     } catch (error) {
-
         showMessage(error.message, "error");
 
         button.disabled = false;
-
     }
-
 });
 
 // Redraw when the cart changes in another tab or device (sent by cart-live.js)

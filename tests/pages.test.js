@@ -1,4 +1,3 @@
-
 const request = require("supertest");
 
 const app = require("../app");
@@ -10,7 +9,6 @@ afterEach(clearTestDB);
 afterAll(disconnectTestDB);
 
 describe("page routes", () => {
-
     test("/ redirects to /products", async () => {
         const res = await request(app).get("/");
 

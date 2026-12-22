@@ -1,4 +1,3 @@
-
 // Cart changes are single, conditional MongoDB updates, never "read the
 // cart, change it in JavaScript, save it back". With read-modify-save, two
 // requests at the same time both read the old cart and the second save
@@ -59,11 +58,7 @@ function cartWithItem(userId, productId, conditions = {}) {
 // first, MongoDB reports a duplicate key, and the cart exists either way.
 async function ensureCart(userId) {
     try {
-        await Cart.updateOne(
-            { user: userId },
-            { $setOnInsert: { items: [] } },
-            { upsert: true }
-        );
+        await Cart.updateOne({ user: userId }, { $setOnInsert: { items: [] } }, { upsert: true });
     } catch (error) {
         if (error.code !== 11000) {
             throw error;
@@ -117,10 +112,9 @@ async function decreaseItem(userId, productId) {
         }
 
         // Only remove it if the quantity is still exactly 1
-        const removed = await Cart.updateOne(
-            cartWithItem(userId, productId, { quantity: 1 }),
-            { $pull: { items: { product: productId } } }
-        );
+        const removed = await Cart.updateOne(cartWithItem(userId, productId, { quantity: 1 }), {
+            $pull: { items: { product: productId } }
+        });
 
         if (removed.matchedCount === 1) {
             return true;
@@ -145,7 +139,7 @@ async function cartItemProblem(userId, productId) {
         return "Cart not found";
     }
 
-    if (!cart.items.some(item => item.product.equals(productId))) {
+    if (!cart.items.some((item) => item.product.equals(productId))) {
         return "Product not found in cart";
     }
 
@@ -158,22 +152,13 @@ async function addToCart(req, res, next) {
         // Express 5 leaves req.body undefined when no JSON body is sent
         const { productId, quantity: requestedQuantity } = req.body || {};
 
-        const quantity = requestedQuantity === undefined
-            ? 1
-            : requestedQuantity;
+        const quantity = requestedQuantity === undefined ? 1 : requestedQuantity;
 
-        if (
-            typeof quantity !== "number" ||
-            !Number.isInteger(quantity) ||
-            quantity < 1
-        ) {
+        if (typeof quantity !== "number" || !Number.isInteger(quantity) || quantity < 1) {
             return fail(res, 400, "Quantity must be a positive whole number");
         }
 
-        if (
-            typeof productId !== "string" ||
-            !/^[a-fA-F0-9]{24}$/.test(productId)
-        ) {
+        if (typeof productId !== "string" || !/^[a-fA-F0-9]{24}$/.test(productId)) {
             return fail(res, 400, "Invalid product ID");
         }
 
@@ -196,7 +181,6 @@ async function addToCart(req, res, next) {
         }
 
         await sendCart(req, res, "Product added to cart");
-
     } catch (error) {
         next(error);
     }
@@ -224,10 +208,14 @@ async function updateCartQuantity(req, res, next) {
             product = await Product.findById(objectId).select("stock").lean();
 
             // Only while the quantity is below stock
-            changed = product !== null && (await Cart.updateOne(
-                cartWithItem(req.user._id, objectId, { quantity: { $lt: product.stock } }),
-                { $inc: { "items.$.quantity": 1 } }
-            )).matchedCount === 1;
+            changed =
+                product !== null &&
+                (
+                    await Cart.updateOne(
+                        cartWithItem(req.user._id, objectId, { quantity: { $lt: product.stock } }),
+                        { $inc: { "items.$.quantity": 1 } }
+                    )
+                ).matchedCount === 1;
         } else {
             changed = await decreaseItem(req.user._id, objectId);
         }
@@ -253,7 +241,6 @@ async function updateCartQuantity(req, res, next) {
         }
 
         await sendCart(req, res, "Cart quantity updated");
-
     } catch (error) {
         next(error);
     }
@@ -269,17 +256,15 @@ async function removeFromCart(req, res, next) {
 
         const objectId = new mongoose.Types.ObjectId(productId);
 
-        const removed = await Cart.updateOne(
-            cartWithItem(req.user._id, objectId),
-            { $pull: { items: { product: objectId } } }
-        );
+        const removed = await Cart.updateOne(cartWithItem(req.user._id, objectId), {
+            $pull: { items: { product: objectId } }
+        });
 
         if (removed.matchedCount === 0) {
             return fail(res, 404, await cartItemProblem(req.user._id, objectId));
         }
 
         await sendCart(req, res, "Product removed from cart");
-
     } catch (error) {
         next(error);
     }
@@ -293,7 +278,6 @@ async function getCart(req, res, next) {
             success: true,
             data: summary
         });
-
     } catch (error) {
         next(error);
     }

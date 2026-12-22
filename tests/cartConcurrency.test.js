@@ -1,4 +1,3 @@
-
 // Many cart requests at the same time, as double-clicks or several open
 // tabs would send them. Every request must either apply fully or be refused
 // with a 4xx; none may be lost, and none may fail with a 500.
@@ -25,7 +24,10 @@ beforeEach(async () => {
 const auth = () => ({ Authorization: `Bearer ${token}` });
 
 function addToCart(productId, quantity = 1) {
-    return request(app).post("/api/cart/add").set(auth()).send({ productId: productId.toString(), quantity });
+    return request(app)
+        .post("/api/cart/add")
+        .set(auth())
+        .send({ productId: productId.toString(), quantity });
 }
 
 function changeQuantity(productId, action) {
@@ -98,7 +100,11 @@ describe("lost updates (#2)", () => {
     });
 
     test("removing one item doesn't wipe another added at the same time", async () => {
-        const [kept, added, removed] = await Promise.all([createProduct(), createProduct(), createProduct()]);
+        const [kept, added, removed] = await Promise.all([
+            createProduct(),
+            createProduct(),
+            createProduct()
+        ]);
         await addToCart(kept._id);
         await addToCart(removed._id);
 

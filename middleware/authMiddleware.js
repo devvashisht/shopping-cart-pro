@@ -1,4 +1,3 @@
-
 const jwt = require("jsonwebtoken");
 
 const config = require("../config");
@@ -20,17 +19,12 @@ async function authenticateUser(req, res, next) {
         const token = authHeader.split(" ")[1];
 
         // Verify JWT
-        const decoded = jwt.verify(
-            token,
-            config.jwt.secret,
-            {
-                algorithms: ["HS256"]
-            }
-        );
+        const decoded = jwt.verify(token, config.jwt.secret, {
+            algorithms: ["HS256"]
+        });
 
         // Find current user
-        const user = await User.findById(decoded.sub)
-            .select("_id name email role");
+        const user = await User.findById(decoded.sub).select("_id name email role");
 
         if (!user) {
             return res.status(401).json({
@@ -43,7 +37,6 @@ async function authenticateUser(req, res, next) {
         req.user = user;
 
         next();
-
     } catch (error) {
         if (
             error.name === "JsonWebTokenError" ||
@@ -77,5 +70,3 @@ module.exports = {
     authenticateUser,
     authorizeRoles
 };
-
-

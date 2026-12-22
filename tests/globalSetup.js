@@ -1,4 +1,3 @@
-
 // Starts one in-memory MongoDB for the whole test run.
 // Each test file connects to its own database on it (see helpers/db.js).
 

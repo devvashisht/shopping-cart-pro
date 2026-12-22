@@ -1,11 +1,9 @@
-
 // Login state for every page. Loaded by the header right after the nav,
 // before any page script, so it can clear an expired token first.
 //  - Shows "Hi, <name>" + Logout when logged in, Login + Register when not
 //  - window.Session.handleUnauthorized(): clear the session and go to login
 // Wrapped in a function so its variables don't clash with page scripts.
 (function () {
-
     const AUTH_PAGES = ["/login", "/register"];
 
     function clearSession() {
@@ -25,9 +23,7 @@
     // Read the exp claim without verifying (the server still verifies)
     function isTokenExpired(token) {
         try {
-            const payload = token.split(".")[1]
-                .replace(/-/g, "+")
-                .replace(/_/g, "/");
+            const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
 
             const { exp } = JSON.parse(atob(payload));
 
@@ -56,11 +52,11 @@
     // Toggle nav links for the current login state
     const loggedIn = Boolean(token);
 
-    document.querySelectorAll("[data-auth='guest']").forEach(element => {
+    document.querySelectorAll("[data-auth='guest']").forEach((element) => {
         element.hidden = loggedIn;
     });
 
-    document.querySelectorAll("[data-auth='user']").forEach(element => {
+    document.querySelectorAll("[data-auth='user']").forEach((element) => {
         element.hidden = !loggedIn;
     });
 
@@ -74,5 +70,4 @@
     window.Session = {
         handleUnauthorized
     };
-
 })();

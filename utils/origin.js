@@ -1,4 +1,3 @@
-
 // Decides whether a browser page on `origin` may talk to this server.
 //
 // Browsers send Origin on cross-origin requests and on every WebSocket

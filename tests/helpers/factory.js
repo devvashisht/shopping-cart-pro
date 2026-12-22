@@ -1,4 +1,3 @@
-
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 
@@ -11,15 +10,11 @@ let counter = 0;
 
 // Sign a token the same way authController.loginUser does
 function signToken(userId, options = {}) {
-    return jwt.sign(
-        {},
-        options.secret || process.env.JWT_SECRET,
-        {
-            subject: userId.toString(),
-            expiresIn: options.expiresIn || "1h",
-            algorithm: "HS256"
-        }
-    );
+    return jwt.sign({}, options.secret || process.env.JWT_SECRET, {
+        subject: userId.toString(),
+        expiresIn: options.expiresIn || "1h",
+        algorithm: "HS256"
+    });
 }
 
 // Create a user directly in the database and return it with a valid token

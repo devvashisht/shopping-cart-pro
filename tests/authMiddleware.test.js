@@ -1,4 +1,3 @@
-
 // 401 and 403 responses from authenticateUser and authorizeRoles
 
 const request = require("supertest");
@@ -15,7 +14,6 @@ afterEach(clearTestDB);
 afterAll(disconnectTestDB);
 
 describe("authenticateUser (GET /api/users/profile)", () => {
-
     test("returns the logged-in user for a valid token", async () => {
         const { user, token } = await createUser();
 
@@ -64,7 +62,8 @@ describe("authenticateUser (GET /api/users/profile)", () => {
         ],
         [
             "a token signed with HS512 instead of HS256",
-            (id) => jwt.sign({}, process.env.JWT_SECRET, { subject: id.toString(), algorithm: "HS512" })
+            (id) =>
+                jwt.sign({}, process.env.JWT_SECRET, { subject: id.toString(), algorithm: "HS512" })
         ]
     ])("returns 401 for %s", async (_, makeToken) => {
         const { user } = await createUser();
@@ -101,7 +100,6 @@ describe("authenticateUser (GET /api/users/profile)", () => {
 });
 
 describe("authorizeRoles (GET /api/users/admin)", () => {
-
     test("returns 401 without a token", async () => {
         const res = await request(app).get("/api/users/admin");
 
@@ -143,7 +141,8 @@ describe("cart routes require authentication", () => {
         ["PATCH", `/api/cart/items/${productId}`],
         ["DELETE", `/api/cart/items/${productId}`]
     ])("%s %s returns 401 without a token", async (method, url) => {
-        const res = await request(app)[method.toLowerCase()](url)
+        const res = await request(app)
+            [method.toLowerCase()](url)
             .send({ productId, action: "increase" });
 
         expect(res.status).toBe(401);

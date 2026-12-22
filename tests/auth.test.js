@@ -1,4 +1,3 @@
-
 const request = require("supertest");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
@@ -19,11 +18,8 @@ const validUser = {
 };
 
 describe("POST /api/auth/register", () => {
-
     test("creates a customer and returns it without the password", async () => {
-        const res = await request(app)
-            .post("/api/auth/register")
-            .send(validUser);
+        const res = await request(app).post("/api/auth/register").send(validUser);
 
         expect(res.status).toBe(201);
         expect(res.body.success).toBe(true);
@@ -40,22 +36,18 @@ describe("POST /api/auth/register", () => {
     test("stores a bcrypt hash, never the plain password", async () => {
         await request(app).post("/api/auth/register").send(validUser);
 
-        const user = await User.findOne({ email: validUser.email })
-            .select("+password");
+        const user = await User.findOne({ email: validUser.email }).select("+password");
 
         expect(user.password).not.toBe(validUser.password);
-        await expect(bcrypt.compare(validUser.password, user.password))
-            .resolves.toBe(true);
+        await expect(bcrypt.compare(validUser.password, user.password)).resolves.toBe(true);
     });
 
     test("trims the name and normalises the email", async () => {
-        const res = await request(app)
-            .post("/api/auth/register")
-            .send({
-                name: "  Asha Rao  ",
-                email: "  ASHA@Example.COM ",
-                password: "password123"
-            });
+        const res = await request(app).post("/api/auth/register").send({
+            name: "  Asha Rao  ",
+            email: "  ASHA@Example.COM ",
+            password: "password123"
+        });
 
         expect(res.status).toBe(201);
         expect(res.body.user.name).toBe("Asha Rao");
@@ -70,9 +62,7 @@ describe("POST /api/auth/register", () => {
         ["email is not a string", { name: "A", email: 123, password: "password123" }],
         ["password is not a string", { name: "A", email: "a@example.com", password: 12345678 }]
     ])("returns 400 when %s", async (_, body) => {
-        const res = await request(app)
-            .post("/api/auth/register")
-            .send(body);
+        const res = await request(app).post("/api/auth/register").send(body);
 
         expect(res.status).toBe(400);
         expect(res.body).toEqual({
@@ -123,7 +113,6 @@ describe("POST /api/auth/register", () => {
 });
 
 describe("POST /api/auth/login", () => {
-
     test("returns an HS256 token whose subject is the user ID", async () => {
         const { user } = await createUser({ email: "login@example.com" });
 
@@ -168,9 +157,7 @@ describe("POST /api/auth/login", () => {
         ["email is blank", { email: "   ", password: PASSWORD }],
         ["email is not a string", { email: ["login@example.com"], password: PASSWORD }]
     ])("returns 400 when %s", async (_, body) => {
-        const res = await request(app)
-            .post("/api/auth/login")
-            .send(body);
+        const res = await request(app).post("/api/auth/login").send(body);
 
         expect(res.status).toBe(400);
         expect(res.body.message).toBe("Email and password are required");

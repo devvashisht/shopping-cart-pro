@@ -1,4 +1,3 @@
-
 // Logs one line per HTTP request (method, url, status, time taken) and
 // gives each request an ID. The ID is returned in X-Request-Id, so a user
 // or a support ticket can quote it, and req.log adds it to every log line
@@ -18,9 +17,7 @@ const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const HEALTH_CHECK = /^\/(api\/health|health\/(live|ready))(\?|$)/;
 
 function resolveRequestId(incoming) {
-    return typeof incoming === "string" && SAFE_ID.test(incoming)
-        ? incoming
-        : crypto.randomUUID();
+    return typeof incoming === "string" && SAFE_ID.test(incoming) ? incoming : crypto.randomUUID();
 }
 
 // A readable summary; the same values are also separate fields to filter on.

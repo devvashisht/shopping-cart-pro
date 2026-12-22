@@ -1,26 +1,19 @@
-
 const Cart = require("../models/Cart");
 const Product = require("../models/Product");
 
 // Shape returned by every cart endpoint and sent in the "cart:updated" socket event
 function buildCartSummary(cart) {
     const items = (cart ? cart.items : [])
-        .filter(item => item.product)
-        .map(item => ({
+        .filter((item) => item.product)
+        .map((item) => ({
             product: item.product,
             quantity: item.quantity,
             subtotal: item.product.price * item.quantity
         }));
 
-    const totalItems = items.reduce(
-        (total, item) => total + item.quantity,
-        0
-    );
+    const totalItems = items.reduce((total, item) => total + item.quantity, 0);
 
-    const totalPrice = items.reduce(
-        (total, item) => total + item.subtotal,
-        0
-    );
+    const totalPrice = items.reduce((total, item) => total + item.subtotal, 0);
 
     return {
         items,
@@ -40,17 +33,17 @@ async function getCartSummary(userId) {
     }
 
     const products = await Product.find({
-        _id: { $in: cart.items.map(item => item.product) }
+        _id: { $in: cart.items.map((item) => item.product) }
     }).lean();
 
-    const productsById = new Map(products.map(product => [product._id.toString(), product]));
+    const productsById = new Map(products.map((product) => [product._id.toString(), product]));
 
     // Remove references to deleted products. $pull removes just those
     // entries inside MongoDB; saving the whole array would also erase any
     // item added since we read it.
     const deletedIds = cart.items
-        .map(item => item.product)
-        .filter(id => !productsById.has(id.toString()));
+        .map((item) => item.product)
+        .filter((id) => !productsById.has(id.toString()));
 
     if (deletedIds.length > 0) {
         await Cart.updateOne(
@@ -60,7 +53,7 @@ async function getCartSummary(userId) {
     }
 
     return buildCartSummary({
-        items: cart.items.map(item => ({
+        items: cart.items.map((item) => ({
             product: productsById.get(item.product.toString()) || null,
             quantity: item.quantity
         }))

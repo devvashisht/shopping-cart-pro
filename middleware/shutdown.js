@@ -1,4 +1,3 @@
-
 // While the server shuts down (utils/shutdown.js sets "shuttingDown"), each
 // response tells the client to close its connection instead of reusing it
 // (keep-alive). The client's next request then opens a new connection, which
