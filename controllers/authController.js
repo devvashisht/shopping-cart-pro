@@ -1,3 +1,5 @@
+const mongoose = require("mongoose");
+
 const User = require("../models/User");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
@@ -41,10 +43,12 @@ async function registerUser(req, res, next) {
             });
         }
 
-        // Check if user already exists
-        const existingUser = await User.findOne({
-            email: normalizedEmail
-        });
+        // Check if user already exists. sanitizeFilter is a backstop: if the
+        // type check above were ever removed, an operator object would become
+        // a plain value ({ $eq: ... }) instead of matching other users.
+        const existingUser = await User.findOne(
+            mongoose.sanitizeFilter({ email: normalizedEmail })
+        );
 
         if (existingUser) {
             return res.status(409).json({
@@ -103,10 +107,11 @@ async function loginUser(req, res, next) {
 
         const normalizedEmail = email.trim().toLowerCase();
 
-        // Find user and explicitly include password
-        const user = await User.findOne({
-            email: normalizedEmail
-        }).select("+password");
+        // Find user and explicitly include password. email is checked to be a
+        // string above; sanitizeFilter is the backstop (see registerUser)
+        const user = await User.findOne(mongoose.sanitizeFilter({ email: normalizedEmail })).select(
+            "+password"
+        );
 
         if (!user) {
             return res.status(401).json({
