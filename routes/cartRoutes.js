@@ -3,10 +3,7 @@ const express = require("express");
 
 const router = express.Router();
 
-const {
-    authenticateUser,
-    authorizeRoles
-} = require("../middleware/authMiddleware");
+const { authenticateUser } = require("../middleware/authMiddleware");
 
 const {
     addToCart,

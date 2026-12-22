@@ -77,6 +77,8 @@ async function openTabs(browser, session, n, path) {
     openContexts.push(context);
 
     // Log in each tab the way auth.js does after a login
+    // The callback runs in the page, so it uses browser globals
+    /* global location */
     await context.addInitScript(([token, user]) => {
         // Also runs on the blank page a new tab starts on, which has no storage
         if (!location.protocol.startsWith("http")) {

@@ -1,0 +1,8 @@
+node_modules/
+coverage/
+package-lock.json
+# Hand-written explainer pages and notes; reformatting them adds noise
+docs/
+*.md
+# EJS isn't HTML: Prettier can't parse the template tags
+views/
