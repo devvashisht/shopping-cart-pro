@@ -23,9 +23,14 @@ npm test              # Jest + Supertest API tests on an in-memory MongoDB
 npm run test:e2e      # both browser tests below; needs the server running
 npm run test:e2e:flow         # e2e/cart-flow.js only
 npm run test:e2e:concurrency  # e2e/cart-concurrency.js only
+npm run lint          # ESLint: likely bugs (undefined names, unused vars, ==)
+npm run format        # Prettier: rewrite files in the house style
+npm run format:check  # Prettier: list files that aren't formatted (no changes)
 ```
 
-Run these from this folder, since `dotenv` loads `.env` from the current working directory. There is no linter.
+Run these from this folder, since `dotenv` loads `.env` from the current working directory. Run `npm run lint` and `npm run format:check` before committing; both must pass.
+
+`eslint.config.js` (flat config) gives Node globals to server code, browser globals plus `io` to `public/js/` (classic scripts), and Jest globals to `tests/`; `no-console` is an error except in `server.js`, `seedProduct.js`, `e2e/`, `demo/` and Jest's global setup. `eslint-config-prettier` turns off ESLint's style rules, so the two never disagree. `.prettierrc.json`: 4 spaces (2 in JSON), double quotes, semicolons, no trailing commas, 100 columns, `endOfLine: auto` (Windows checkouts are CRLF). `.prettierignore` skips `docs/`, Markdown and `views/` (Prettier can't parse EJS). Formatting-only commits go in `.git-blame-ignore-revs`.
 
 `npm test` never reads `.env`. `tests/globalSetup.js` starts one mongodb-memory-server for the run; each test file gets its own database through `tests/helpers/db.js` and is cleared after every test. `tests/setupEnv.js` sets a test `JWT_SECRET`, a placeholder `MONGO_URI` (never connected to), `CORS_ORIGINS=http://allowed.example` and very high rate limits (every Supertest request comes from 127.0.0.1); `tests/rateLimit.test.js` builds its own limiters with small limits. `tests/helpers/factory.js` creates users (with tokens signed like `loginUser`) and products directly in the database. Jest only looks in `tests/`, so `e2e/` is not picked up.
 
@@ -120,7 +125,7 @@ Pages: `/products`, `/cart`, `/login`, `/register`. `/` redirects to `/products`
 - The CSP allows scripts, styles, `fetch` and sockets from this server only (images also from any `https:` URL). No inline `<script>`, `<style>`, `style="…"` or `onclick=`: put code in `public/js/` and styles in `public/css/style.css`. A new external host must be added to `middleware/security.js`.
 - Log with `req.log` inside a request (it carries the request ID), `logger` from `utils/logger.js` elsewhere, and pass errors as `{ err }`. No `console.*` in app code (only `seedProduct.js` and the config error in `server.js`, which runs before the logger exists).
 - Prices are in INR.
-- 4-space indentation, double quotes, semicolons.
+- Prettier owns the layout (4-space indentation, double quotes, semicolons); don't format by hand, run `npm run format`.
 - Without `server.js`, `req.app.get("io")` is unset; controllers skip the emit in that case, so `app.js` works on its own.
 
 ## Gotchas

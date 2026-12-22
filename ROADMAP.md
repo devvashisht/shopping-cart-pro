@@ -44,7 +44,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 - [x] Graceful shutdown on `SIGTERM` (fixes #11)
 - [x] `/health/live` vs `/health/ready`
 - [ ] `compression`, `Cache-Control` for static files
-- [ ] ESLint + Prettier (TypeScript later, optional)
+- [x] ESLint + Prettier (TypeScript later, optional)
 
 ## Phase 2: Security in depth (weeks 3–4)
 
