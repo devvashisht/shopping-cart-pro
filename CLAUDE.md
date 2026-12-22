@@ -8,9 +8,9 @@ A learning project: the shopping cart from `c:\project\nodejsBasic\shopping-cart
 
 - `ROADMAP.md` lists the phases, the checklist and the known problems in the baseline. Read it at the start of each session and tick items off as they are done.
 - `docs/weeks/week-NN-<topic>.md` holds each week's goal, changes and what was learned. Read the latest one to see where things stand, and update it as work progresses.
-- Work on a branch per week (`week-NN-<topic>`), merge to `main` when tests pass, tag `week-NN`; tag `phase-N` at the end of each phase.
+- Branches: a week branch (`week-NN-<topic>`) and **one branch per step** (`week-NN/step-NN-<slug>`, started from the week branch). Commit each step on its own branch, tag its tip `week-NN-step-NN`, merge it into the week branch with `--no-ff`, and push the step branch, the week branch and the tag. Never delete step branches: they show what each step changed. At the end of the week, merge the week branch to `main` when tests pass, tag `week-NN`, and push; tag `phase-N` at the end of each phase.
 - The user is learning: explain the why behind each change, prefer small steps they can run and observe, and add a test for each fix.
-- Every finished step gets an explainer page, without being asked: when committing a step, use the `step-explainer` skill (`.claude/skills/step-explainer/SKILL.md`). It writes `docs/steps/week-NN/step-NN-<slug>.html` (what changed, how it works, why it's useful, proof), adds a row to `docs/steps/README.md`, commits the page with the step's code, tags the commit `week-NN-step-NN` and publishes the page as an artifact.
+- Every finished step gets an explainer page, without being asked: when committing a step, use the `step-explainer` skill (`.claude/skills/step-explainer/SKILL.md`). It writes `docs/steps/week-NN/step-NN-<slug>.html` (what was expected and what was delivered, what changed, how it works, why it's useful, proof), publishes it as an artifact, adds a row to `docs/steps/README.md`, and commits it on the step branch with the step's code, then tags, merges and pushes as above.
 
 ## Commands
 

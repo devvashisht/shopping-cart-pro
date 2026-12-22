@@ -1,20 +1,27 @@
 # Step explainers
 
-Each finished step of a week has an HTML page explaining what changed, how it works and why it's useful. Open a page in a browser, or follow its artifact link.
+Each step of a week is built on its own branch and has an HTML page explaining what was expected and what was delivered, what changed, how it works and why it's useful. Open a page in a browser, or follow its artifact link.
 
-Each step's tag is on the commit that holds its code. To see a step's code, check out or diff its tag. For example:
-- `git show week-01-step-05 --stat`
-- `git diff week-01-step-04 week-01-step-05`
+## Branches and tags
 
-The pages for steps 1-4 were written after those steps, so they're in a later commit than their tags.
+- **Week branch:** `week-NN-<topic>` collects the week's steps and is merged into `main` at the end of the week (tag `week-NN`).
+- **Step branch:** `week-NN/step-NN-<slug>` holds one step's commits, and is merged into the week branch with `--no-ff`. Step branches are kept and pushed, never deleted.
+- **Tag:** `week-NN-step-NN` marks the step branch's last commit.
+
+To see what one step changed:
+- `git log --oneline week-01-step-04..week-01/step-05-atomic-cart` lists its commits.
+- `git diff week-01-step-04 week-01-step-05` shows its changes.
+- On GitHub, compare the previous step's tag with the step branch.
+
+Week 1 was built on the week branch alone. Its step branches were created afterwards, at each step's tagged commit. The pages for steps 1-4 were also written afterwards, so they're on the week branch but not on those step branches. From week 2 on, each step's branch holds its code and its page together.
 
 The pages are written with the `step-explainer` skill in `.claude/skills/`.
 
-| Week | Step | Title | Page | Tag | Fixes | Artifact |
-|------|------|-------|------|-----|-------|----------|
-| 1 | 1 | Env validation and config module | [step-01-config.html](week-01/step-01-config.html) | `week-01-step-01` | | [link](https://claude.ai/artifact/W9cMvsWK1RneZVzm8ZbKbC) |
-| 1 | 2 | Structured logging with request IDs | [step-02-logging.html](week-01/step-02-logging.html) | `week-01-step-02` | | [link](https://claude.ai/artifact/6QFLXhCQoNNSSdDwq793Ht) |
-| 1 | 3 | Security headers and restricted CORS | [step-03-security-headers.html](week-01/step-03-security-headers.html) | `week-01-step-03` | #9 | [link](https://claude.ai/artifact/MpY18YgUzTjJWRdQgStsyW) |
-| 1 | 4 | Rate limiting | [step-04-rate-limiting.html](week-01/step-04-rate-limiting.html) | `week-01-step-04` | #8 | [link](https://claude.ai/artifact/5uPf525b7JpGPbzzQTquk7) |
-| 1 | 5 | Atomic cart updates and concurrency tests | [step-05-atomic-cart.html](week-01/step-05-atomic-cart.html) | `week-01-step-05` | #2, #3 | [link](https://claude.ai/artifact/GumijJjFtYBNjSPkYWWvve) |
-| 1 | 6 | Graceful shutdown and health checks | [step-06-graceful-shutdown.html](week-01/step-06-graceful-shutdown.html) | `week-01-step-06` | #11 | [link](https://claude.ai/artifact/PkykhiBCNfKNpYe31FqXaF) |
+| Week | Step | Title | Page | Branch | Tag | Fixes | Artifact |
+|------|------|-------|------|--------|-----|-------|----------|
+| 1 | 1 | Env validation and config module | [step-01-config.html](week-01/step-01-config.html) | `week-01/step-01-config` | `week-01-step-01` | | [link](https://claude.ai/artifact/W9cMvsWK1RneZVzm8ZbKbC) |
+| 1 | 2 | Structured logging with request IDs | [step-02-logging.html](week-01/step-02-logging.html) | `week-01/step-02-logging` | `week-01-step-02` | | [link](https://claude.ai/artifact/6QFLXhCQoNNSSdDwq793Ht) |
+| 1 | 3 | Security headers and restricted CORS | [step-03-security-headers.html](week-01/step-03-security-headers.html) | `week-01/step-03-security-headers` | `week-01-step-03` | #9 | [link](https://claude.ai/artifact/MpY18YgUzTjJWRdQgStsyW) |
+| 1 | 4 | Rate limiting | [step-04-rate-limiting.html](week-01/step-04-rate-limiting.html) | `week-01/step-04-rate-limiting` | `week-01-step-04` | #8 | [link](https://claude.ai/artifact/5uPf525b7JpGPbzzQTquk7) |
+| 1 | 5 | Atomic cart updates and concurrency tests | [step-05-atomic-cart.html](week-01/step-05-atomic-cart.html) | `week-01/step-05-atomic-cart` | `week-01-step-05` | #2, #3 | [link](https://claude.ai/artifact/GumijJjFtYBNjSPkYWWvve) |
+| 1 | 6 | Graceful shutdown and health checks | [step-06-graceful-shutdown.html](week-01/step-06-graceful-shutdown.html) | `week-01/step-06-graceful-shutdown` | `week-01-step-06` | #11 | [link](https://claude.ai/artifact/PkykhiBCNfKNpYe31FqXaF) |

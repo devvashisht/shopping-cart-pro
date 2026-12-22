@@ -1,28 +1,52 @@
 ---
 name: step-explainer
-description: Use when a step of a week's plan is finished and about to be committed in shopping-cart-pro (the user says "commit", "commit and move to step N", or a step's tests pass), or when asked to write or redo the explainer for a step. Writes the step's HTML explainer into docs/steps/, adds it to the index, publishes it as an artifact, and commits it with the step's code plus a step tag.
+description: Use when a step of a week's plan is finished and about to be committed in shopping-cart-pro (the user says "commit", "commit and move to step N", or a step's tests pass), or when asked to write or redo the explainer for a step. Writes the step's HTML explainer into docs/steps/, adds it to the index, publishes it as an artifact, and commits it on the step's own branch (week-NN/step-NN-<slug>), tags it, merges it into the week branch and pushes both.
 ---
 
 # Step explainer
 
-Every finished step of a week gets one self-contained HTML page that explains what changed, how it works technically, and why it's useful. The page is committed **in the same commit as the step's code** and the commit is tagged, so the user can later open any step and see both the explanation and the exact code.
+Every step of a week is built on its own branch and gets one self-contained HTML page that explains what changed, how it works technically, and why it's useful. The page is committed **in the same commit as the step's code** and the commit is tagged, so the user can later open any step and see both the explanation and the exact code.
 
 The reader is the user, who is learning: explain the why, use the project's real code, and keep it accurate.
+
+## Branches: one per step
+
+Every step is built on its own branch, so the user can see exactly what one step changed.
+
+- **Week branch:** `week-NN-<topic>`, for example `week-01-production-basics`. It collects the week's steps and is merged into `main` at the end of the week.
+- **Step branch:** `week-NN/step-NN-<short-slug>`, for example `week-01/step-05-atomic-cart`. Use the same slug as the page.
+  - It starts from the week branch when the step starts.
+  - It holds the step's commits: code, tests, docs and the explainer page.
+  - It is never deleted. Keeping it is the point.
+- **Finishing a step:** merge it into the week branch with `git merge --no-ff`. The merge commit marks where the step landed.
+- **Tags:** tag the step branch's last commit `week-NN-step-NN`, so the tag and the branch tip match.
+- **Steps run in order.** Each step branch starts from the week branch after the previous step was merged.
 
 ## Where things go
 
 - Page: `docs/steps/week-NN/step-NN-<short-slug>.html`, for example `docs/steps/week-01/step-05-atomic-cart.html`. Use the step number from the week note's Plan list.
-- Index: `docs/steps/README.md`. Add one row per step, in order: week, step, title, the page link, the tag, and the problems it fixes (`#n` from ROADMAP.md).
-- Tag: `week-NN-step-NN` (for example `week-01-step-05`), a lightweight tag on the step's commit. These sit alongside the existing `week-NN` and `phase-N` tags.
+- Index: `docs/steps/README.md`. Add one row per step, in order: week, step, title, the page link, the branch, the tag, the problems it fixes (`#n` from ROADMAP.md), and the artifact link.
+- Tag: `week-NN-step-NN`, for example `week-01-step-05`, a lightweight tag. These sit alongside the `week-NN` and `phase-N` tags.
 
 ## When
 
-1. The step's code and tests are done and pass, and the user has asked to commit.
-2. Before committing, write the page, update the index, and stage both with the step's code.
-3. Commit with a message that names the step (the usual style plus the attribution line), then run `git tag week-NN-step-NN`.
-4. Publish the page as an artifact, see the Publish section below, and give the user the link with the commit result.
+1. **Starting a step:** from an up-to-date week branch, run `git switch -c week-NN/step-NN-<slug>`. Do all the step's work there.
+2. **Finishing it:** when the code and tests are done and pass and the user has asked to commit:
+   - Write the page, publish it as an artifact (see Publish below), and add its index row with the artifact link.
+   - Commit everything on the step branch. The message names the step, in the usual style plus the attribution line.
+3. **Landing it:**
+   - Run `git tag week-NN-step-NN` on the step branch's tip.
+   - Run `git switch week-NN-<topic>`, then `git merge --no-ff week-NN/step-NN-<slug>`.
+   - Run the tests again on the week branch.
+4. **Pushing:** push the step branch, the week branch and the tag, for example `git push origin week-NN/step-NN-<slug> week-NN-<topic> week-NN-step-NN`. The user has asked for every step branch to be pushed. Force-push only if the user asks.
+5. **Reporting:** give the user the commit, the branch, the tag and the artifact link.
 
 If the user asks for the commit without the page, ask once whether to skip it for this step. Don't skip it silently.
+
+**End of the week:**
+- Merge the week branch into `main` and tag `main` `week-NN`. Tag `phase-N` too if the phase ends.
+- Push `main` and the tags.
+- Keep the week and step branches.
 
 ## What the page contains
 
@@ -31,15 +55,19 @@ Read the diff (`git diff`, plus new files), the step's section of the week note,
 Sections, in this order:
 
 1. **Title and conclusion.** A title saying what the step achieves, then two or three sentences: the problem, the fix, and how it was proved.
-2. **The picture.** One inline-SVG diagram of the mechanism, usually a before/after (a request's path, a sequence of two clients, middleware order, a state machine). Draw the difference, label the arrows.
-3. **What was wrong or missing.** The baseline behaviour, with the ROADMAP problem numbers and a short excerpt of the old code (`git show <previous commit>:<file>`).
-4. **What changed.** A table of files and what each now does, then the key code excerpts, shortened and commented. Explain each library or MongoDB or Express feature the first time it appears.
-5. **How it works technically.** The mechanism step by step, the edge cases and why each is handled the way it is.
-6. **Why it's useful.** What it protects against in production, who would notice without it, and what it costs (performance, complexity, limits). Note what is still not solved and which later phase covers it.
-7. **Proof.** The tests added (file, count, what they check), whether they were seen failing on the old code, and the live check done (for example curl output, the browser, logs).
-8. **Run it yourself.** The commands to run and what to observe.
-9. **Lessons and mistakes.** Gotchas hit while building it: symptom, cause, fix.
-10. **Footer.** Week, step, branch, the tag name, and the date.
+2. **Expected and delivered.** A short table:
+   - the step's goal as the week note's plan states it
+   - what was expected to change, and what actually changed
+   - any difference, and why: a scope cut, a surprise, a follow-up
+3. **The picture.** One inline-SVG diagram of the mechanism, usually a before/after (a request's path, a sequence of two clients, middleware order, a state machine). Draw the difference, label the arrows.
+4. **What was wrong or missing.** The baseline behaviour, with the ROADMAP problem numbers and a short excerpt of the old code (`git show <previous commit>:<file>`).
+5. **What changed.** A table of files and what each now does, then the key code excerpts, shortened and commented. Explain each library or MongoDB or Express feature the first time it appears.
+6. **How it works technically.** The mechanism step by step, the edge cases and why each is handled the way it is.
+7. **Why it's useful.** What it protects against in production, who would notice without it, and what it costs (performance, complexity, limits). Note what is still not solved and which later phase covers it.
+8. **Proof.** The tests added (file, count, what they check), whether they were seen failing on the old code, and the live check done (for example curl output, the browser, logs).
+9. **Run it yourself.** The commands to run and what to observe.
+10. **Lessons and mistakes.** Gotchas hit while building it: symptom, cause, fix.
+11. **Footer.** Week, step, the step branch (`week-NN/step-NN-<slug>`), the tag name, and the date.
 
 ## Look
 
