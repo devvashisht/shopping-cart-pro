@@ -149,18 +149,7 @@ async function cartItemProblem(userId, productId) {
 // ADD PRODUCT TO CART
 async function addToCart(req, res, next) {
     try {
-        // Express 5 leaves req.body undefined when no JSON body is sent
-        const { productId, quantity: requestedQuantity } = req.body || {};
-
-        const quantity = requestedQuantity === undefined ? 1 : requestedQuantity;
-
-        if (typeof quantity !== "number" || !Number.isInteger(quantity) || quantity < 1) {
-            return fail(res, 400, "Quantity must be a positive whole number");
-        }
-
-        if (typeof productId !== "string" || !/^[a-fA-F0-9]{24}$/.test(productId)) {
-            return fail(res, 400, "Invalid product ID");
-        }
+        const { productId, quantity } = req.valid.body;
 
         const product = await Product.findById(productId).select("stock").lean();
 
@@ -189,16 +178,8 @@ async function addToCart(req, res, next) {
 // INCREASE / DECREASE QUANTITY
 async function updateCartQuantity(req, res, next) {
     try {
-        const { action } = req.body || {};
-        const { productId } = req.params;
-
-        if (!["increase", "decrease"].includes(action)) {
-            return fail(res, 400, "Action must be increase or decrease");
-        }
-
-        if (!mongoose.isValidObjectId(productId)) {
-            return fail(res, 400, "Invalid product ID");
-        }
+        const { action } = req.valid.body;
+        const { productId } = req.valid.params;
 
         const objectId = new mongoose.Types.ObjectId(productId);
         let product = null;
@@ -248,11 +229,7 @@ async function updateCartQuantity(req, res, next) {
 
 async function removeFromCart(req, res, next) {
     try {
-        const { productId } = req.params;
-
-        if (!mongoose.isValidObjectId(productId)) {
-            return fail(res, 400, "Invalid product ID");
-        }
+        const { productId } = req.valid.params;
 
         const objectId = new mongoose.Types.ObjectId(productId);
 
