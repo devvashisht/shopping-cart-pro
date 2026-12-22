@@ -1,4 +1,3 @@
-
 // Security headers (helmet), CORS for the HTTP API, and the Origin check on
 // Socket.IO connections. tests/setupEnv.js allows http://allowed.example.
 
@@ -133,13 +132,19 @@ describe("Socket.IO origin check", () => {
         return new Promise((resolve) => client.on("connect_error", (err) => resolve(err.message)));
     }
 
-    test.each(["websocket", "polling"])("rejects another site's page over %s", async (transport) => {
-        const message = await connectError(EVIL, transport);
+    test.each(["websocket", "polling"])(
+        "rejects another site's page over %s",
+        async (transport) => {
+            const message = await connectError(EVIL, transport);
 
-        expect(message).not.toBe("Authentication token missing");
-    });
+            expect(message).not.toBe("Authentication token missing");
+        }
+    );
 
-    test.each(["websocket", "polling"])("lets an allowed origin through to the JWT check over %s", async (transport) => {
-        expect(await connectError(ALLOWED, transport)).toBe("Authentication token missing");
-    });
+    test.each(["websocket", "polling"])(
+        "lets an allowed origin through to the JWT check over %s",
+        async (transport) => {
+            expect(await connectError(ALLOWED, transport)).toBe("Authentication token missing");
+        }
+    );
 });

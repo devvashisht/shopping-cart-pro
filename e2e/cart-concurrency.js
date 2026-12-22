@@ -15,8 +15,7 @@ require("dotenv").config({ quiet: true });
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright-core");
 
-const BASE_URL =
-    process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`;
+const BASE_URL = process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`;
 
 const headless = process.env.HEADLESS === "1";
 const slowMo = Number(process.env.SLOW_MO || (headless ? 0 : 300));
@@ -79,14 +78,17 @@ async function openTabs(browser, session, n, path) {
     // Log in each tab the way auth.js does after a login
     // The callback runs in the page, so it uses browser globals
     /* global location */
-    await context.addInitScript(([token, user]) => {
-        // Also runs on the blank page a new tab starts on, which has no storage
-        if (!location.protocol.startsWith("http")) {
-            return;
-        }
-        localStorage.setItem("token", token);
-        localStorage.setItem("user", JSON.stringify(user));
-    }, [session.token, session.user]);
+    await context.addInitScript(
+        ([token, user]) => {
+            // Also runs on the blank page a new tab starts on, which has no storage
+            if (!location.protocol.startsWith("http")) {
+                return;
+            }
+            localStorage.setItem("token", token);
+            localStorage.setItem("user", JSON.stringify(user));
+        },
+        [session.token, session.user]
+    );
 
     context.on("response", (response) => {
         if (response.status() >= 500) {
@@ -131,13 +133,15 @@ async function gate(context, url, count) {
         }
     });
 
-    return () => withTimeout(released, 5000,
-        `Only ${waiting.length} of ${count} requests reached the gate`);
+    return () =>
+        withTimeout(released, 5000, `Only ${waiting.length} of ${count} requests reached the gate`);
 }
 
 function withTimeout(promise, ms, message) {
     let timer;
-    const timeout = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(message)), ms)));
+    const timeout = new Promise(
+        (_, reject) => (timer = setTimeout(() => reject(new Error(message)), ms))
+    );
     return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
@@ -148,14 +152,16 @@ function clickInAll(pages, selector) {
 
 // Wait until the add-to-cart message in each tab has a result; return them
 async function addResults(pages, productId) {
-    return Promise.all(pages.map(async (page) => {
-        const message = page.locator(`#message-${productId}`);
-        await message.filter({ hasText: /\S/ }).waitFor();
-        return {
-            ok: (await message.evaluate((el) => el.style.color)) === "green",
-            text: (await message.textContent()).trim()
-        };
-    }));
+    return Promise.all(
+        pages.map(async (page) => {
+            const message = page.locator(`#message-${productId}`);
+            await message.filter({ hasText: /\S/ }).waitFor();
+            return {
+                ok: (await message.evaluate((el) => el.style.color)) === "green",
+                text: (await message.textContent()).trim()
+            };
+        })
+    );
 }
 
 function waitForText(page, selector, text) {
@@ -173,12 +179,11 @@ async function cartPagesReady(pages, totalItems) {
     await Promise.all(pages.map((page) => waitForText(page, "#total-items", String(totalItems))));
 }
 
-
 // Each scenario gets a fresh user and its own tabs. Scenarios run
 // independently: one failing doesn't stop the others.
 const scenarios = [
     {
-        name: "Empty cart, \"Add to Cart\" in 2 tabs at once: both added, quantity 2 (#3)",
+        name: 'Empty cart, "Add to Cart" in 2 tabs at once: both added, quantity 2 (#3)',
         async run({ browser, id, addButton }) {
             const session = await newUser();
             const { context, pages } = await openTabs(browser, session, 2, "/products");
@@ -188,7 +193,10 @@ const scenarios = [
             await released();
 
             const results = await addResults(pages, id);
-            assert.ok(results.every((r) => r.ok), `Tab messages: ${JSON.stringify(results)}`);
+            assert.ok(
+                results.every((r) => r.ok),
+                `Tab messages: ${JSON.stringify(results)}`
+            );
             assert.equal(await cartQuantity(session, id), 2);
             await badgesShow(pages, 2);
         }
@@ -197,7 +205,11 @@ const scenarios = [
         name: "5 tabs add the same product at once: all 5 count, quantity 6 in every tab (#2)",
         async run({ browser, id, addButton }) {
             const session = await newUser();
-            await api("/api/cart/add", { method: "POST", token: session.token, body: { productId: id } });
+            await api("/api/cart/add", {
+                method: "POST",
+                token: session.token,
+                body: { productId: id }
+            });
             const { context, pages } = await openTabs(browser, session, 5, "/products");
             const released = await gate(context, "**/api/cart/add", 5);
 
@@ -205,16 +217,23 @@ const scenarios = [
             await released();
 
             const results = await addResults(pages, id);
-            assert.ok(results.every((r) => r.ok), `Tab messages: ${JSON.stringify(results)}`);
+            assert.ok(
+                results.every((r) => r.ok),
+                `Tab messages: ${JSON.stringify(results)}`
+            );
             assert.equal(await cartQuantity(session, id), 6, "Every add should count: 1 + 5");
             await badgesShow(pages, 6);
         }
     },
     {
-        name: "\"+\" in 2 cart tabs at once: both count, both tabs show 3 (#2)",
+        name: '"+" in 2 cart tabs at once: both count, both tabs show 3 (#2)',
         async run({ browser, id, cartButton }) {
             const session = await newUser();
-            await api("/api/cart/add", { method: "POST", token: session.token, body: { productId: id } });
+            await api("/api/cart/add", {
+                method: "POST",
+                token: session.token,
+                body: { productId: id }
+            });
             const { context, pages } = await openTabs(browser, session, 2, "/cart");
             await cartPagesReady(pages, 1);
             const released = await gate(context, "**/api/cart/items/*", 2);
@@ -227,7 +246,7 @@ const scenarios = [
         }
     },
     {
-        name: "1 unit left, 3 tabs add it at once: 1 added, 2 told \"exceeds available stock\"",
+        name: '1 unit left, 3 tabs add it at once: 1 added, 2 told "exceeds available stock"',
         async run({ browser, id, addButton, product }) {
             const session = await newUser();
             await api("/api/cart/add", {
@@ -242,7 +261,11 @@ const scenarios = [
             await released();
 
             const results = await addResults(pages, id);
-            assert.equal(results.filter((r) => r.ok).length, 1, `Tab messages: ${JSON.stringify(results)}`);
+            assert.equal(
+                results.filter((r) => r.ok).length,
+                1,
+                `Tab messages: ${JSON.stringify(results)}`
+            );
             for (const refused of results.filter((r) => !r.ok)) {
                 assert.equal(refused.text, "Requested quantity exceeds available stock");
             }
@@ -251,10 +274,14 @@ const scenarios = [
         }
     },
     {
-        name: "\"×\" in 2 cart tabs at once: one removes it, the other says it's already gone",
+        name: '"×" in 2 cart tabs at once: one removes it, the other says it\'s already gone',
         async run({ browser, id, cartButton }) {
             const session = await newUser();
-            await api("/api/cart/add", { method: "POST", token: session.token, body: { productId: id } });
+            await api("/api/cart/add", {
+                method: "POST",
+                token: session.token,
+                body: { productId: id }
+            });
             const { context, pages } = await openTabs(browser, session, 2, "/cart");
             await cartPagesReady(pages, 1);
             const released = await gate(context, "**/api/cart/items/*", 2);
@@ -262,19 +289,32 @@ const scenarios = [
             await clickInAll(pages, cartButton("remove"));
             await released();
 
-            await Promise.all(pages.map((page) =>
-                waitForText(page, "#cart-items", "Your shopping cart is empty.")));
-            const messages = await Promise.all(pages.map((page) =>
-                page.locator("#cart-message").filter({ hasText: /\S/ }).textContent()));
-            assert.deepEqual(messages.sort(), ["Product not found in cart", "Product removed from cart"]);
+            await Promise.all(
+                pages.map((page) =>
+                    waitForText(page, "#cart-items", "Your shopping cart is empty.")
+                )
+            );
+            const messages = await Promise.all(
+                pages.map((page) =>
+                    page.locator("#cart-message").filter({ hasText: /\S/ }).textContent()
+                )
+            );
+            assert.deepEqual(messages.sort(), [
+                "Product not found in cart",
+                "Product removed from cart"
+            ]);
             assert.equal(await cartQuantity(session, id), 0);
         }
     },
     {
-        name: "\"−\" at quantity 1 in 2 cart tabs at once: removed once, never below zero",
+        name: '"−" at quantity 1 in 2 cart tabs at once: removed once, never below zero',
         async run({ browser, id, cartButton }) {
             const session = await newUser();
-            await api("/api/cart/add", { method: "POST", token: session.token, body: { productId: id } });
+            await api("/api/cart/add", {
+                method: "POST",
+                token: session.token,
+                body: { productId: id }
+            });
             const { context, pages } = await openTabs(browser, session, 2, "/cart");
             await cartPagesReady(pages, 1);
             const released = await gate(context, "**/api/cart/items/*", 2);
@@ -282,8 +322,11 @@ const scenarios = [
             await clickInAll(pages, cartButton("decrease"));
             await released();
 
-            await Promise.all(pages.map((page) =>
-                waitForText(page, "#cart-items", "Your shopping cart is empty.")));
+            await Promise.all(
+                pages.map((page) =>
+                    waitForText(page, "#cart-items", "Your shopping cart is empty.")
+                )
+            );
             assert.equal(await cartQuantity(session, id), 0);
         }
     }
@@ -299,13 +342,14 @@ async function run() {
     // A product with enough stock for every scenario
     const { data: list } = await api("/api/products");
     const product = list.data.find((p) => p.stock >= 10);
-    assert.ok(product, "Need a product with stock >= 10. Run \"node seedProduct.js\" first.");
+    assert.ok(product, 'Need a product with stock >= 10. Run "node seedProduct.js" first.');
     const id = product._id;
     const shared = {
         product,
         id,
         addButton: `.add-to-cart-btn[data-product-id="${id}"]`,
-        cartButton: (action) => `.cart-item button[data-action="${action}"][data-product-id="${id}"]`
+        cartButton: (action) =>
+            `.cart-item button[data-action="${action}"][data-product-id="${id}"]`
     };
     console.log(`Using "${product.name}" (stock ${product.stock})\n`);
 
@@ -342,7 +386,9 @@ async function run() {
         throw new Error(`${failed} of ${scenarios.length} scenarios failed`);
     }
 
-    console.log(`\nAll ${scenarios.length} concurrency scenarios passed, with no 5xx responses or browser errors.`);
+    console.log(
+        `\nAll ${scenarios.length} concurrency scenarios passed, with no 5xx responses or browser errors.`
+    );
 }
 
 async function screenshotFirstTab() {

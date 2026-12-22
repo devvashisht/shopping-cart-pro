@@ -1,4 +1,3 @@
-
 const request = require("supertest");
 const mongoose = require("mongoose");
 
@@ -11,7 +10,6 @@ afterEach(clearTestDB);
 afterAll(disconnectTestDB);
 
 describe("GET /api/products", () => {
-
     test("returns an empty list when there are no products", async () => {
         const res = await request(app).get("/api/products");
 
@@ -39,7 +37,7 @@ describe("GET /api/products", () => {
 
         expect(res.status).toBe(200);
         expect(res.body.count).toBe(2);
-        expect(res.body.data.map(p => p.name)).toEqual(["Newer", "Older"]);
+        expect(res.body.data.map((p) => p.name)).toEqual(["Newer", "Older"]);
         expect(res.body.data[0]).toMatchObject({
             name: "Newer",
             image: expect.any(String),
@@ -56,7 +54,6 @@ describe("GET /api/products", () => {
 });
 
 describe("GET /api/products/:id", () => {
-
     test("returns one product", async () => {
         const product = await createProduct({ name: "Headphones", price: 1499 });
 

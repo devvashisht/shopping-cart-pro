@@ -1,4 +1,3 @@
-
 // Express application: middleware, views, routes and error handlers.
 // It does not listen or connect to MongoDB, so tests can import it
 // directly (for example with Supertest). server.js starts it for real.

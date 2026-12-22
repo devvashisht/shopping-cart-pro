@@ -1,4 +1,3 @@
-
 // Rate limits per client IP, in a fixed 15-minute window.
 //
 // - API limiter: every /api request. Stops one client from hogging the

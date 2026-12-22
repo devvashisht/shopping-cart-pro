@@ -1,4 +1,3 @@
-
 // Two health checks for whatever runs the app (Docker, Kubernetes, a load
 // balancer). They answer different questions, and get different reactions:
 //
@@ -32,11 +31,15 @@ router.get("/ready", (req, res) => {
     // Checked first: during a shutdown the database is still up, but this
     // instance is about to go and must get no new traffic
     if (req.app.get("shuttingDown")) {
-        return res.status(503).json({ success: false, message: "Shutting down", data: { database } });
+        return res
+            .status(503)
+            .json({ success: false, message: "Shutting down", data: { database } });
     }
 
     if (database !== "connected") {
-        return res.status(503).json({ success: false, message: "Database not connected", data: { database } });
+        return res
+            .status(503)
+            .json({ success: false, message: "Database not connected", data: { database } });
     }
 
     res.json({ success: true, message: "Ready", data: { database } });

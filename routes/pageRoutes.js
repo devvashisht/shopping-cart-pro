@@ -1,4 +1,3 @@
-
 const express = require("express");
 const router = express.Router();
 
@@ -7,14 +6,12 @@ const Product = require("../models/Product");
 // Product listing page
 router.get("/products", async (req, res, next) => {
     try {
-        const products = await Product.find()
-            .sort({ createdAt: -1 });
+        const products = await Product.find().sort({ createdAt: -1 });
 
         res.render("products/index", {
             title: "Our Products",
             products
         });
-
     } catch (error) {
         next(error);
     }

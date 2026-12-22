@@ -1,4 +1,3 @@
-
 require("dotenv").config();
 
 const mongoose = require("mongoose");
@@ -45,7 +44,6 @@ async function seedProducts() {
         await Product.insertMany(products);
 
         console.log("Products added successfully");
-
     } catch (error) {
         console.error("Seeding failed:", error);
         process.exitCode = 1;

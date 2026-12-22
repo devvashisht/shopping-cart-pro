@@ -1,4 +1,3 @@
-
 const User = require("../models/User");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
@@ -74,7 +73,6 @@ async function registerUser(req, res, next) {
                 role: user.role
             }
         });
-
     } catch (error) {
         if (error.code === 11000) {
             return res.status(409).json({
@@ -118,10 +116,7 @@ async function loginUser(req, res, next) {
         }
 
         // Compare password
-        const isPasswordValid = await bcrypt.compare(
-            password,
-            user.password
-        );
+        const isPasswordValid = await bcrypt.compare(password, user.password);
 
         if (!isPasswordValid) {
             return res.status(401).json({
@@ -131,15 +126,11 @@ async function loginUser(req, res, next) {
         }
 
         // Generate JWT
-        const token = jwt.sign(
-            {},
-            config.jwt.secret,
-            {
-                subject: user._id.toString(),
-                expiresIn: config.jwt.expiresIn,
-                algorithm: "HS256"
-            }
-        );
+        const token = jwt.sign({}, config.jwt.secret, {
+            subject: user._id.toString(),
+            expiresIn: config.jwt.expiresIn,
+            algorithm: "HS256"
+        });
 
         res.status(200).json({
             success: true,
@@ -152,7 +143,6 @@ async function loginUser(req, res, next) {
                 role: user.role
             }
         });
-
     } catch (error) {
         next(error);
     }
@@ -162,4 +152,3 @@ module.exports = {
     registerUser,
     loginUser
 };
-

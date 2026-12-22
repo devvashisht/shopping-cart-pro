@@ -11,8 +11,7 @@ require("dotenv").config();
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright-core");
 
-const BASE_URL =
-    process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`;
+const BASE_URL = process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`;
 
 const headless = process.env.HEADLESS === "1";
 const slowMo = Number(process.env.SLOW_MO || (headless ? 0 : 1000));
@@ -25,9 +24,7 @@ async function checkServer() {
     try {
         await fetch(BASE_URL);
     } catch {
-        throw new Error(
-            `Server not reachable at ${BASE_URL}. Start it with "npm run dev" first.`
-        );
+        throw new Error(`Server not reachable at ${BASE_URL}. Start it with "npm run dev" first.`);
     }
 }
 
@@ -79,7 +76,7 @@ async function run() {
         await page.locator("#nav-user-name", { hasText: "E2E User" }).waitFor();
         assert.equal(await page.locator("nav a[href='/login']").isHidden(), true);
         assert.equal(await page.locator("#logout-link").isVisible(), true);
-        step("Logged in; nav shows \"Hi, E2E User\" and Logout");
+        step('Logged in; nav shows "Hi, E2E User" and Logout');
 
         // Second tab that stays on the cart page and must update live
         liveCartPage = await context.newPage();
@@ -94,7 +91,7 @@ async function run() {
         const addButton = page.locator(".add-to-cart-btn:not([disabled])").first();
         assert.ok(
             await addButton.count(),
-            "No in-stock products. Run \"node seedProduct.js\" first."
+            'No in-stock products. Run "node seedProduct.js" first.'
         );
 
         const productId = await addButton.getAttribute("data-product-id");
@@ -119,9 +116,7 @@ async function run() {
 
         // Real-time: badge on this tab and the other tab's cart update without reload
         await page.locator("#cart-count", { hasText: /^1$/ }).waitFor();
-        await liveCartPage
-            .locator(".cart-item", { hasText: productName })
-            .waitFor();
+        await liveCartPage.locator(".cart-item", { hasText: productName }).waitFor();
         await assertTotalItems(liveCartPage, "1");
         step("Second tab and nav badge updated live over Socket.IO");
 
@@ -153,9 +148,7 @@ async function run() {
             .locator(".cart-item", { hasText: productName })
             .locator("button[data-action='remove']")
             .click();
-        await page
-            .locator("#cart-items", { hasText: "Your shopping cart is empty." })
-            .waitFor();
+        await page.locator("#cart-items", { hasText: "Your shopping cart is empty." }).waitFor();
         await assertTotalItems(page, "0");
         await liveCartPage
             .locator("#cart-items", { hasText: "Your shopping cart is empty." })
@@ -171,22 +164,24 @@ async function run() {
         //    must clear the session and send the user to login
         await liveCartPage.close();
         await page.evaluate(() => {
-            const encode = (value) => btoa(JSON.stringify(value))
-                .replace(/=+$/, "")
-                .replace(/\+/g, "-")
-                .replace(/\//g, "_");
+            const encode = (value) =>
+                btoa(JSON.stringify(value))
+                    .replace(/=+$/, "")
+                    .replace(/\+/g, "-")
+                    .replace(/\//g, "_");
             const forged = [
                 encode({ alg: "HS256", typ: "JWT" }),
-                encode({ sub: "000000000000000000000000", exp: Math.floor(Date.now() / 1000) + 3600 }),
+                encode({
+                    sub: "000000000000000000000000",
+                    exp: Math.floor(Date.now() / 1000) + 3600
+                }),
                 "invalid-signature"
             ].join(".");
             localStorage.setItem("token", forged);
         });
         await page.goto(`${BASE_URL}/cart`);
         await page.waitForURL("**/login?expired=1");
-        await page
-            .locator("#auth-message", { hasText: "Your session has expired" })
-            .waitFor();
+        await page.locator("#auth-message", { hasText: "Your session has expired" }).waitFor();
         assert.equal(
             await page.evaluate(() => localStorage.getItem("token")),
             null,
@@ -212,9 +207,7 @@ async function run() {
 }
 
 async function assertTotalItems(page, expected) {
-    await page
-        .locator("#total-items", { hasText: new RegExp(`^${expected}$`) })
-        .waitFor();
+    await page.locator("#total-items", { hasText: new RegExp(`^${expected}$`) }).waitFor();
 }
 
 run().catch((error) => {

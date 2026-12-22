@@ -1,4 +1,3 @@
-
 // Graceful shutdown with a real HTTP server, real keep-alive connections and
 // a real Socket.IO client. exit and closeDatabase are fakes, so the test
 // process and its database survive; they record the order things happen in.

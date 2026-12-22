@@ -56,7 +56,14 @@ module.exports = [
 
     // Allowed to print: they run before (or without) the logger
     {
-        files: ["seedProduct.js", "server.js", "e2e/**/*.js", "demo/**/*.js", "tests/globalSetup.js", "tests/globalTeardown.js"],
+        files: [
+            "seedProduct.js",
+            "server.js",
+            "e2e/**/*.js",
+            "demo/**/*.js",
+            "tests/globalSetup.js",
+            "tests/globalTeardown.js"
+        ],
         rules: { "no-console": "off" }
     },
 

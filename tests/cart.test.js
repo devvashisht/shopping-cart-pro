@@ -1,4 +1,3 @@
-
 const request = require("supertest");
 const mongoose = require("mongoose");
 
@@ -26,21 +25,16 @@ function addToCart(body) {
 }
 
 function changeQuantity(productId, action) {
-    return request(app)
-        .patch(`/api/cart/items/${productId}`)
-        .set(auth())
-        .send({ action });
+    return request(app).patch(`/api/cart/items/${productId}`).set(auth()).send({ action });
 }
 
 function removeItem(productId) {
-    return request(app)
-        .delete(`/api/cart/items/${productId}`)
-        .set(auth());
+    return request(app).delete(`/api/cart/items/${productId}`).set(auth());
 }
 
 async function savedQuantity(productId) {
     const cart = await Cart.findOne({ user: user._id });
-    const item = cart && cart.items.find(i => i.product.toString() === productId.toString());
+    const item = cart && cart.items.find((i) => i.product.toString() === productId.toString());
     return item ? item.quantity : 0;
 }
 
@@ -64,7 +58,6 @@ function expectSummary(data, expected) {
 const INVALID_IDS = ["123", "not-an-id", "zzzzzzzzzzzzzzzzzzzzzzzz"];
 
 describe("GET /api/cart", () => {
-
     test("returns an empty summary when the user has no cart", async () => {
         const res = await request(app).get("/api/cart").set(auth());
 
@@ -85,7 +78,12 @@ describe("GET /api/cart", () => {
         const res = await request(app).get("/api/cart").set(auth());
 
         expect(res.status).toBe(200);
-        expectSummary(res.body.data, { items: [[mouse, 1], [keyboard, 2]] });
+        expectSummary(res.body.data, {
+            items: [
+                [mouse, 1],
+                [keyboard, 2]
+            ]
+        });
         expect(res.body.data.totalPrice).toBe(799 + 2 * 2499);
     });
 
@@ -120,7 +118,6 @@ describe("GET /api/cart", () => {
 });
 
 describe("POST /api/cart/add", () => {
-
     test("adds one item by default and persists it", async () => {
         const product = await createProduct({ price: 500 });
 
@@ -190,17 +187,14 @@ describe("POST /api/cart/add", () => {
         expect(res.body.message).toBe("Insufficient product stock");
     });
 
-    test.each([0, -1, 1.5, "2", null, true])(
-        "returns 400 for quantity %p",
-        async (quantity) => {
-            const product = await createProduct();
+    test.each([0, -1, 1.5, "2", null, true])("returns 400 for quantity %p", async (quantity) => {
+        const product = await createProduct();
 
-            const res = await addToCart({ productId: product._id.toString(), quantity });
+        const res = await addToCart({ productId: product._id.toString(), quantity });
 
-            expect(res.status).toBe(400);
-            expect(res.body.message).toBe("Quantity must be a positive whole number");
-        }
-    );
+        expect(res.status).toBe(400);
+        expect(res.body.message).toBe("Quantity must be a positive whole number");
+    });
 
     test.each([...INVALID_IDS, 12345, undefined])(
         "returns 400 for product ID %p",
@@ -230,7 +224,6 @@ describe("POST /api/cart/add", () => {
 });
 
 describe("PATCH /api/cart/items/:productId", () => {
-
     let product;
 
     beforeEach(async () => {
@@ -293,9 +286,7 @@ describe("PATCH /api/cart/items/:productId", () => {
     );
 
     test("returns 400 when the request has no body", async () => {
-        const res = await request(app)
-            .patch(`/api/cart/items/${product._id}`)
-            .set(auth());
+        const res = await request(app).patch(`/api/cart/items/${product._id}`).set(auth());
 
         expect(res.status).toBe(400);
         expect(res.body.success).toBe(false);
@@ -331,7 +322,6 @@ describe("PATCH /api/cart/items/:productId", () => {
 });
 
 describe("DELETE /api/cart/items/:productId", () => {
-
     let first;
     let second;
 
@@ -386,7 +376,6 @@ describe("DELETE /api/cart/items/:productId", () => {
 });
 
 describe("real-time cart:updated events", () => {
-
     let emit;
     let to;
 
@@ -416,13 +405,8 @@ describe("real-time cart:updated events", () => {
 
         // Each event carries exactly what that request returned
         responses.forEach((res, index) => {
-            expect(emit).toHaveBeenNthCalledWith(
-                index + 1,
-                "cart:updated",
-                expect.anything()
-            );
-            expect(JSON.parse(JSON.stringify(emit.mock.calls[index][1])))
-                .toEqual(res.body.data);
+            expect(emit).toHaveBeenNthCalledWith(index + 1, "cart:updated", expect.anything());
+            expect(JSON.parse(JSON.stringify(emit.mock.calls[index][1]))).toEqual(res.body.data);
         });
     });
 
