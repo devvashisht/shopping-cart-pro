@@ -35,6 +35,23 @@ Also fill one testing gap: live socket events tested in Jest.
 - Prettier reformatted 56 files, in a separate commit. The syntax trees of all 55 changed JS files match the previous commit, except that the quoted key `"Authorization"` became `Authorization` in two browser scripts, which is the same object. The commit is listed in `.git-blame-ignore-revs`.
 - All 208 tests pass after each commit.
 
+### 2. NoSQL operator injection
+
+- `tests/nosqlInjection.test.js` (16 tests) was written first:
+  - `$ne`, `$gt` and `$regex` objects as the email, password, name, productId, quantity and action, in JSON and as a form body
+  - `$ne` as a route ID
+  - two tests showing the attack itself on a trusting query, and what `mongoose.sanitizeFilter` does to it
+- **The routes were already safe.** All 14 route tests passed on the existing code: the baseline's `typeof … === "string"` checks refuse operator objects with 400.
+- **The tests can catch the bug.** With login temporarily replaced by the classic vulnerable `User.findOne({ email })`:
+  - a `$regex` email and a `$gt: ""` email both logged in as a user (200)
+  - so did the **form** body `email[$regex]=.`, because `express.urlencoded({ extended: true })` uses `qs`, which builds nested objects from brackets
+  - an operator as the password gave 500 (`bcrypt.compare` throws on an object)
+- Two defences added on top of the type checks:
+  - `express.urlencoded({ extended: false })`: form bodies stay flat. With the vulnerable login, the form attack then got 401 instead of 200. No page posts a form; they all send JSON.
+  - `mongoose.sanitizeFilter` on the email lookups in login and register, as a backstop. With the vulnerable login, every payload then gave 500 and none logged in.
+- **Changed from the plan:** a global `mongoose.set("sanitizeFilter", true)` was tried and dropped. It also wraps the cart's own `$elemMatch`/`$lte`/`$ne` filters, and every add to cart failed with 500.
+- 224 tests in all.
+
 ## What I learned
 
 - **A linter finds bugs, a formatter ends arguments.** ESLint asks "is this probably wrong?"; Prettier answers "how should it look?" with no options to debate. Letting both decide layout makes them fight, so `eslint-config-prettier` turns ESLint's style rules off.
@@ -42,6 +59,12 @@ Also fill one testing gap: live socket events tested in Jest.
 - **Keep reformatting in its own commit.** A diff that mixes 500 lines of layout with one real change hides the real change. `.git-blame-ignore-revs` stops `git blame` from naming the format commit as the author of every line.
 - **Prove a mass change is cosmetic.** Comparing syntax trees before and after (ignoring positions) shows that nothing but layout moved; passing tests alone wouldn't cover the browser scripts.
 - **Line endings on Windows:** with `core.autocrlf=true` the working copy is CRLF and the repo LF. `endOfLine: "auto"` stops Prettier from flagging every file.
+
+- **JSON carries types, and MongoDB filters treat objects as operators.** `{ email: req.body.email }` is safe only if `email` is a string. `{ "$regex": "." }` matches every email; `{ "$gt": "" }` matches every non-empty one. bcrypt protected the password check here, but the attacker still gets in as any user whose password they guess, without knowing an email.
+- **Form bodies can be objects too.** `extended: true` (the `qs` library) turns `email[$regex]=.` into a nested object. An API that only checks JSON would miss it.
+- **`sanitizeFilter` turns operators into values, and that can still throw.** `{ $eq: { $regex: "." } }` can't be cast to a String path, so the query fails with a CastError. That's safe, but it's a 500, not a 400: type checks at the edge are still the real fix.
+- **A global safety switch can break legitimate code.** Our own atomic cart updates rely on operators in filters. Defence in depth has to be placed where user input enters a query, not everywhere.
+- **A test that passes on day one proves nothing until it's seen failing.** Swapping in a deliberately vulnerable login (and restoring it from a saved copy, not from git, which would have undone uncommitted work) showed which tests catch which attack.
 
 ## Open questions
 

@@ -51,9 +51,12 @@ app.get("/api/health", (req, res) => {
 app.use("/api", createApiLimiter());
 app.use("/api/auth", createAuthLimiter());
 
-// Built-in middleware
+// Body parsers. JSON bodies can hold objects such as { "$ne": null }, so
+// every controller checks types before querying (NoSQL operator injection).
+// Form bodies are kept flat: with extended: true, the qs library would turn
+// email[$regex]=. into { email: { $regex: "." } }. Our pages send JSON only.
 app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.urlencoded({ extended: false }));
 
 // EJS configuration
 app.set("view engine", "ejs");
