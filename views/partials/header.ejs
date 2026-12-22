@@ -9,7 +9,7 @@
 
     <title><%= title %></title>
 
-    <link rel="stylesheet" href="/css/style.css">
+    <link rel="stylesheet" href="<%= asset('/css/style.css') %>">
 </head>
 
 <body>
@@ -35,6 +35,6 @@
     </header>
 
     <!-- Runs before page scripts: clears an expired token, sets up the nav -->
-    <script src="/js/session.js"></script>
+    <script src="<%= asset('/js/session.js') %>"></script>
 
     <main class="container">

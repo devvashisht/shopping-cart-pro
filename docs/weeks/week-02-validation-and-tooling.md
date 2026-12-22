@@ -65,6 +65,26 @@ Also fill one testing gap: live socket events tested in Jest.
 - Tests: `tests/validation.test.js` (15) and `tests/errorHandler.test.js` (7). Against the old behaviour 15 of the 22 failed. 246 tests in all, and both browser tests pass.
 - **Alternatives not used:** calling `schema.parse` in each controller is easy to forget on a new route; Mongoose validation runs on save, after the input has already been used in a query.
 
+### 4. Compression and browser caching
+
+- `compression` sends responses over 1 KB as brotli or gzip.
+- Versioned URLs: views link to `/css/style.css?v=<content hash>` through `asset()` (`utils/assets.js`).
+- `Cache-Control` (`middleware/caching.js`):
+
+| Response | Header | Meaning |
+|----------|--------|---------|
+| Script or style with the current `?v=` | `public, max-age=31536000, immutable` | keep for a year, don't ask |
+| Script or style with no `?v=`, or another one | `no-cache` | store, but check the ETag first |
+| Pages, errors | `no-cache` | same; a page holds the versioned URLs, so it must be current |
+| `/api` | `no-store` | never stored: carts, profiles, tokens |
+
+- **Changed from the plan:** versioned URLs were added. With a plain `max-age`, a deploy could pair a new page with old scripts until the time ran out. The API sends `no-store` instead of staying without a header.
+- Measured on `server.js` in production mode with 24 products, old code against new:
+  - `/products` page: 32-33 KB → 1.3 KB (brotli). `/api/products`: 5,835 → 343 bytes. `cart.js`: 8,122 → 2,279 bytes. The list is repetitive sample data, so real products will shrink less.
+  - In Chrome, going back to `/products`: 5 requests for our scripts and styles → 0.
+- Tests: `tests/caching.test.js` (19), written first; 16 failed on the old code, and the other 3 guard behaviour that already worked. 265 tests in all, and both browser tests pass.
+- Not covered: Socket.IO serves its own client file, already compressed, and the browser revalidates it on every page.
+
 ## What I learned
 
 - **A linter finds bugs, a formatter ends arguments.** ESLint asks "is this probably wrong?"; Prettier answers "how should it look?" with no options to debate. Letting both decide layout makes them fight, so `eslint-config-prettier` turns ESLint's style rules off.
@@ -85,7 +105,17 @@ Also fill one testing gap: live socket events tested in Jest.
 - **Middleware can fail before your routes do.** Body parsing and URL decoding throw on their own, so route validation can't cover them; the error handler must.
 - **Redaction by field name misses secrets inside strings.** Don't log raw input at all.
 
+- **`no-cache` doesn't mean "don't cache".** It means "store it, but ask before using it". `no-store` is the one that forbids storing.
+- **You can't take back a cached response.** After `max-age=1 year` the browser won't ask again, so the URL has to change when the content does.
+- **Version by content, not by time.** Every server running the same release computes the same hash; file times differ between machines.
+- **During a deploy, two releases run at once.** The new page's request can reach an old server. If that server answered "keep for a year", the browser would hold old code under the new URL, so only a matching version gets the long lifetime.
+- **An ETag saves the body, not the round trip.** A 304 is small but still costs a request per file; `immutable` removes the request.
+- **Brotli isn't always smaller than gzip.** The library uses a fast brotli level: it won on the product page and lost by about 30 bytes on our small scripts.
+
 ## Open questions
+
+- **Compression and secrets (BREACH):** compressing a response that holds both a secret and attacker-chosen text can leak the secret through its size. It needs the attacker's site to send requests as the user, which our `Authorization` header prevents. Check again in phase 2, when cookies and CSRF tokens arrive.
+- **No favicon**, so browsers log a 404 for `/favicon.ico`, as in the baseline.
 
 - **Earlier logs may hold passwords** from malformed register or login requests, if log files were kept anywhere. This app only writes to the terminal.
 
