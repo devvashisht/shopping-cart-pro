@@ -6,6 +6,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 ## How we work
 
 - One branch per week: `week-NN-<topic>` (e.g. `week-01-production-basics`), created from `main`.
+- One branch per step inside it: `week-NN/step-NN-<slug>`, merged into the week branch with `--no-ff`, tagged `week-NN-step-NN`, pushed and kept. Each step has an explainer page in `docs/steps/` (see `docs/steps/README.md`).
 - Each week gets a notes file: `docs/weeks/week-NN-<topic>.md` with goal, what changed, what was learned, open questions.
 - At the end of the week: tests pass, merge into `main`, tag `week-NN`.
 - At the end of each phase, tag `phase-N` so any stage can be checked out later (`git checkout phase-3`).
