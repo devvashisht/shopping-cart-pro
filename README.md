@@ -201,7 +201,7 @@ The tab that made the change also renders straight from the HTTP response, so it
 npm test
 ```
 
-These 246 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 100 MB), and later runs take a few seconds.
+These 265 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 100 MB), and later runs take a few seconds.
 
 | File | Covers |
 |------|--------|
@@ -214,6 +214,7 @@ These 246 tests run against an in-memory MongoDB (mongodb-memory-server), so the
 | `tests/nosqlInjection.test.js` | NoSQL operator injection: `$ne`, `$gt` and `$regex` objects in every body field and form body, and `$ne` as a route ID, all refused with 400; what `mongoose.sanitizeFilter` does to an operator |
 | `tests/validation.test.js` | Schema validation: the 400 shape with every bad field listed, unknown fields dropped, 401 before 400, the `validate` middleware, and the 72-byte password limit |
 | `tests/errorHandler.test.js` | Malformed JSON (400), a body that is too large (413), a badly encoded URL (400), an unsupported charset (415); request bodies never logged; real errors still 500 |
+| `tests/caching.test.js` | Compression (brotli, gzip, none for tiny responses), versioned asset URLs cached for a year, `no-cache` for pages and wrong versions, `no-store` for the API, 304 for unchanged files |
 | `tests/cart.test.js` | Every cart route: totals and subtotals, merging lines, stock limits, invalid quantities and IDs, missing carts and items, deleted products, separate carts per user, and the `cart:updated` emit after each change (with a fake `io`) |
 
 ### End-to-end browser test
@@ -254,9 +255,10 @@ shopping-cart/
 ├── models/                 User, Product, Cart (one per user)
 ├── controllers/            auth, product and cart logic
 ├── routes/                 API routes and EJS page routes
-├── middleware/             Auth, validation, rate limits, security headers, logging, error handler
+├── middleware/             Auth, validation, rate limits, security headers, caching, logging, error handler
 ├── schemas/                zod schemas for request bodies and URL parameters
 ├── utils/cartSummary.js    Builds the cart summary used by the API and sockets
+├── utils/assets.js         Versioned URLs for scripts and styles (`?v=<content hash>`)
 ├── views/                  EJS pages and header/footer partials
 ├── public/css, public/js   Styles and one browser script per page; cart-live.js holds the socket
 ├── tests/                  Jest + Supertest API tests and their helpers

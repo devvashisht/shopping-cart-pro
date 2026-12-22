@@ -4,6 +4,7 @@
 
 const express = require("express");
 const path = require("path");
+const compression = require("compression");
 
 const authRoutes = require("./routes/authRoutes");
 const userRoutes = require("./routes/userRoutes");
@@ -16,6 +17,8 @@ const errorHandler = require("./middleware/errorHandler");
 const { closeConnectionWhileShuttingDown } = require("./middleware/shutdown");
 const { securityHeaders, corsPolicy } = require("./middleware/security");
 const { createApiLimiter, createAuthLimiter } = require("./middleware/rateLimit");
+const { revalidate, neverStore, staticFiles } = require("./middleware/caching");
+const { asset } = require("./utils/assets");
 const config = require("./config");
 
 const app = express();
@@ -35,6 +38,15 @@ app.use(closeConnectionWhileShuttingDown);
 // gets the headers, and CORS preflights are answered here
 app.use(securityHeaders);
 app.use(corsPolicy);
+
+// Compresses responses over 1 KB with brotli or gzip, whichever the browser
+// accepts. Wraps res.write/res.end, so it must come before whatever answers.
+// Already compressed types (images) are skipped.
+app.use(compression());
+
+// Cache-Control for every response that doesn't set its own
+app.use(revalidate);
+app.use("/api", neverStore);
 
 // Health checks: before the rate limits, since load balancers poll them often.
 // /api/health is the original check, kept for existing callers; it answers
@@ -63,12 +75,15 @@ app.use(express.urlencoded({ extended: false }));
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
 
+// Views link to scripts and styles with <%= asset("/js/cart.js") %>
+app.locals.asset = asset;
+
 // The store opens on the product list
 app.get("/", (req, res) => {
     res.redirect("/products");
 });
 
-app.use(express.static(path.join(__dirname, "public")));
+app.use(staticFiles);
 
 // API routes
 app.use("/api/auth", authRoutes);

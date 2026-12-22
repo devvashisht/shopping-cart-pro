@@ -10,6 +10,7 @@ A learning project: the shopping cart from `c:\project\nodejsBasic\shopping-cart
 - `docs/weeks/week-NN-<topic>.md` holds each week's goal, changes and what was learned. Read the latest one to see where things stand, and update it as work progresses.
 - Branches: a week branch (`week-NN-<topic>`) and **one branch per step** (`week-NN/step-NN-<slug>`, started from the week branch). Commit each step on its own branch, tag its tip `week-NN-step-NN`, merge it into the week branch with `--no-ff`, and push the step branch, the week branch and the tag. Never delete step branches: they show what each step changed. At the end of the week, merge the week branch to `main` when tests pass, tag `week-NN`, and push; tag `phase-N` at the end of each phase.
 - The user is learning: explain the why behind each change, prefer small steps they can run and observe, and add a test for each fix.
+- **Show the changes before every commit or push.** In the message itself, not only in tool output, list every changed file with one line on why it changed, and show the changed content: the diff of an existing file, the full content of a new one (for docs, lockfiles and explainer pages, a summary and a link are enough). Then stop and wait for the user's approval. "Commit" said before the changes were shown isn't that approval, and anything changed after approval is shown again.
 - Every finished step gets an explainer page, without being asked: when committing a step, use the `step-explainer` skill (`.claude/skills/step-explainer/SKILL.md`). It writes `docs/steps/week-NN/step-NN-<slug>.html` (what was expected and what was delivered, what changed, how it works, why it's useful, proof), publishes it as an artifact, adds a row to `docs/steps/README.md`, and commits it on the step branch with the step's code, then tags, merges and pushes as above.
 
 ## Commands
@@ -78,6 +79,8 @@ A reachable MongoDB is required; the server exits if the connection fails.
 - `middleware/requestLogger.js` - pino-http, mounted first: request ID (`X-Request-Id`, reused if safe), one log line per request, `req.log`
 - `middleware/security.js` - `helmet` (strict CSP; HSTS and `upgrade-insecure-requests` only in production) and `cors` (only `CORS_ORIGINS`), mounted right after the request logger
 - `middleware/rateLimit.js` - `createApiLimiter` (all `/api` except `/api/health`) and `createAuthLimiter` (`/api/auth`, failed requests only); 429 with `{ success, message }`, `Retry-After` and `RateLimit` headers. Mounted before the body parsers. In-memory store
+- `middleware/caching.js` - `Cache-Control`: `revalidate` (`no-cache`, the default for pages and errors), `neverStore` (`no-store`, all `/api`), and `staticFiles` (`express.static`; one year `immutable` only when `?v=` matches the file's current hash, otherwise `no-cache`). `compression()` is mounted just before them in `app.js`
+- `utils/assets.js` - `asset(url)` for views and `fileVersion(path)`: the first 12 hex characters of the content's SHA-256, re-read only when the file's time or size changes
 - `middleware/validate.js` - `validate({ params, query, body })`: checks the request against zod schemas, puts the parsed values in `req.valid`, or answers 400 with `{ success, message, errors: [{ field, message }] }` (`message` is the first error)
 - `schemas/` - zod schemas for request input; `common.js` has `objectId(message)`, `productId` and `text(label)`
 - `middleware/errorHandler.js` - mounted last: unreadable requests (malformed JSON, too large, bad URL encoding) get their own 4xx, everything else a 500
@@ -128,6 +131,7 @@ Pages: `/products`, `/cart`, `/login`, `/register`. `/` redirects to `/products`
 - Express 5 leaves `req.body` undefined when no body is sent (`validate` treats it as `{}`), and `req.query` is a read-only getter, which is why results go in `req.valid`.
 - Build dynamic DOM with `textContent` and `createElement`; use `<%= %>` in views.
 - The CSP allows scripts, styles, `fetch` and sockets from this server only (images also from any `https:` URL). No inline `<script>`, `<style>`, `style="…"` or `onclick=`: put code in `public/js/` and styles in `public/css/style.css`. A new external host must be added to `middleware/security.js`.
+- In views, link to files in `public/` with `<%= asset('/js/x.js') %>`, never a bare path: a bare path works but is revalidated on every page view. `asset` throws if the file doesn't exist.
 - Log with `req.log` inside a request (it carries the request ID), `logger` from `utils/logger.js` elsewhere, and pass errors as `{ err }`, except errors from body-parser: they carry the raw request body (`err.body`), passwords included, so `errorHandler` logs only their status and type. No `console.*` in app code (only `seedProduct.js` and the config error in `server.js`, which runs before the logger exists).
 - Prices are in INR.
 - Prettier owns the layout (4-space indentation, double quotes, semicolons); don't format by hand, run `npm run format`.
@@ -140,6 +144,7 @@ Pages: `/products`, `/cart`, `/login`, `/register`. `/` redirects to `/products`
 - `getCartSummary` reads with `.lean()` and removes deleted products with `$pull`, never by saving the array.
 - Stock is checked when adding or increasing, but never reserved or decremented.
 - `getCartSummary` removes items whose product was deleted. Reseeding changes product IDs, so it empties existing carts this way.
+- Socket.IO serves `/socket.io/socket.io.js` itself, before Express: `compression` and `middleware/caching.js` don't apply to it (it compresses its own client and sends `max-age=0` with an ETag).
 - Browsers don't apply CORS to WebSockets, so Socket.IO checks `Origin` itself in `allowRequest`. Clients with no `Origin` (Node, tests) are allowed and still need a JWT.
 - `server.close()` alone waits up to Node's 5 s `keepAliveTimeout` for a keep-alive connection that was busy when it was called; the 100 ms idle sweep in `utils/shutdown.js` avoids that, and `tests/shutdown.test.js` checks it.
 - Windows can't send a real `SIGTERM` to another process (`kill` terminates it at once), and nodemon on Windows kills rather than signals. Ctrl+C in the terminal sends a real `SIGINT`. To script it, call `process.emit("SIGTERM")` inside the process; a `-r` preload also runs in pino-pretty's worker thread, so guard it with `isMainThread`.
