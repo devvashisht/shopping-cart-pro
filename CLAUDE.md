@@ -78,6 +78,9 @@ A reachable MongoDB is required; the server exits if the connection fails.
 - `middleware/requestLogger.js` - pino-http, mounted first: request ID (`X-Request-Id`, reused if safe), one log line per request, `req.log`
 - `middleware/security.js` - `helmet` (strict CSP; HSTS and `upgrade-insecure-requests` only in production) and `cors` (only `CORS_ORIGINS`), mounted right after the request logger
 - `middleware/rateLimit.js` - `createApiLimiter` (all `/api` except `/api/health`) and `createAuthLimiter` (`/api/auth`, failed requests only); 429 with `{ success, message }`, `Retry-After` and `RateLimit` headers. Mounted before the body parsers. In-memory store
+- `middleware/validate.js` - `validate({ params, query, body })`: checks the request against zod schemas, puts the parsed values in `req.valid`, or answers 400 with `{ success, message, errors: [{ field, message }] }` (`message` is the first error)
+- `schemas/` - zod schemas for request input; `common.js` has `objectId(message)`, `productId` and `text(label)`
+- `middleware/errorHandler.js` - mounted last: unreadable requests (malformed JSON, too large, bad URL encoding) get their own 4xx, everything else a 500
 - `utils/origin.js` - `isOriginAllowed(origin, { host, allowlist })`: same origin, an allowlisted origin, or no `Origin` header; used by Socket.IO's `allowRequest`
 - `utils/cartSummary.js` - `getCartSummary(userId)`: the cart shape every cart endpoint and socket event uses
 - `middleware/authMiddleware.js` - `authenticateUser`, `authorizeRoles(...roles)`
@@ -119,12 +122,13 @@ Pages: `/products`, `/cart`, `/login`, `/register`. `/` redirects to `/products`
 ## Conventions
 
 - Controllers are `async (req, res, next)`, return `{ success, message?, data? }` (auth returns `user` and `token`), and pass unexpected errors to `next(error)`.
-- Validate input and ObjectIds before querying. Check that every body field is the type you expect (`typeof x === "string"`) before it goes into a filter: a JSON body can carry `{ "$ne": null }` or `{ "$regex": "." }`, which MongoDB reads as operators (NoSQL operator injection). `tests/nosqlInjection.test.js` covers every route; add cases for new ones.
+- Every route that takes input has a schema in `schemas/` and `validate(...)` before its controller (after `authenticateUser`, so a missing token is a 401 first). Controllers read only `req.valid.params`/`.query`/`.body`, never `req.body`, `req.params` or `req.query`. Checks that need the database (stock, not found) stay in the controller. The schema is also what stops operator injection: a JSON body can carry `{ "$ne": null }` or `{ "$regex": "." }`, which MongoDB reads as operators (NoSQL operator injection). `tests/nosqlInjection.test.js` covers every route; add cases for new ones.
 - For a lookup built from user input, wrap the filter in `mongoose.sanitizeFilter(...)` as a backstop (login and register do). Never set it globally: it also wraps the cart's own `$elemMatch`/`$lte`/`$ne` filters, and every add to cart fails. Form bodies are parsed with `extended: false`, so `a[$ne]=1` stays a flat key.
-- Read the body as `req.body || {}`: Express 5 leaves `req.body` undefined when no JSON body is sent, and destructuring it directly returns 500 instead of 400.
+- Password rules (8 characters, 72 bytes) belong in `registerBody` only. `loginBody` checks presence, so a rule change never locks out existing users.
+- Express 5 leaves `req.body` undefined when no body is sent (`validate` treats it as `{}`), and `req.query` is a read-only getter, which is why results go in `req.valid`.
 - Build dynamic DOM with `textContent` and `createElement`; use `<%= %>` in views.
 - The CSP allows scripts, styles, `fetch` and sockets from this server only (images also from any `https:` URL). No inline `<script>`, `<style>`, `style="…"` or `onclick=`: put code in `public/js/` and styles in `public/css/style.css`. A new external host must be added to `middleware/security.js`.
-- Log with `req.log` inside a request (it carries the request ID), `logger` from `utils/logger.js` elsewhere, and pass errors as `{ err }`. No `console.*` in app code (only `seedProduct.js` and the config error in `server.js`, which runs before the logger exists).
+- Log with `req.log` inside a request (it carries the request ID), `logger` from `utils/logger.js` elsewhere, and pass errors as `{ err }`, except errors from body-parser: they carry the raw request body (`err.body`), passwords included, so `errorHandler` logs only their status and type. No `console.*` in app code (only `seedProduct.js` and the config error in `server.js`, which runs before the logger exists).
 - Prices are in INR.
 - Prettier owns the layout (4-space indentation, double quotes, semicolons); don't format by hand, run `npm run format`.
 - Without `server.js`, `req.app.get("io")` is unset; controllers skip the emit in that case, so `app.js` works on its own.

@@ -52,6 +52,19 @@ Also fill one testing gap: live socket events tested in Jest.
 - **Changed from the plan:** a global `mongoose.set("sanitizeFilter", true)` was tried and dropped. It also wraps the cart's own `$elemMatch`/`$lte`/`$ne` filters, and every add to cart failed with 500.
 - 224 tests in all.
 
+### 3. Schema validation per route
+
+- `middleware/validate.js`: `validate({ params, query, body })` runs one zod schema per part. Valid input goes in `req.valid`; invalid input gets a 400 and the controller never runs.
+- One shape for invalid input: `{ success, message, errors: [{ field, message }] }`. `message` is the first error, so the browser scripts didn't change.
+- `schemas/` covers register, login, the three cart changes and `GET /api/products/:id`. The other routes take no input. The hand-written checks are gone from the controllers.
+- Per-field messages replace "Name, email and password are required" and "Email and password are required". The other messages are the same.
+- Register refuses passwords over 72 bytes. bcrypt ignores the rest, so two 73-character passwords differing only at the end both matched. Login has no length rule.
+- **Two problems found outside the routes**, fixed in the new `middleware/errorHandler.js`:
+  - Malformed JSON, a body over 100 KB and a URL like `/api/products/%zz` returned 500. They now return 400, 413 and 400.
+  - **A malformed login wrote the password to the logs.** body-parser puts the raw body on its error, and the handler logged the whole error. The logger's redaction works by field name, so it can't see inside a string. Such errors now log only their status and type.
+- Tests: `tests/validation.test.js` (15) and `tests/errorHandler.test.js` (7). Against the old behaviour 15 of the 22 failed. 246 tests in all, and both browser tests pass.
+- **Alternatives not used:** calling `schema.parse` in each controller is easy to forget on a new route; Mongoose validation runs on save, after the input has already been used in a query.
+
 ## What I learned
 
 - **A linter finds bugs, a formatter ends arguments.** ESLint asks "is this probably wrong?"; Prettier answers "how should it look?" with no options to debate. Letting both decide layout makes them fight, so `eslint-config-prettier` turns ESLint's style rules off.
@@ -66,7 +79,15 @@ Also fill one testing gap: live socket events tested in Jest.
 - **A global safety switch can break legitimate code.** Our own atomic cart updates rely on operators in filters. Defence in depth has to be placed where user input enters a query, not everywhere.
 - **A test that passes on day one proves nothing until it's seen failing.** Swapping in a deliberately vulnerable login (and restoring it from a saved copy, not from git, which would have undone uncommitted work) showed which tests catch which attack.
 
+- **Validate at the edge, then trust.** With one checkpoint before the controller, everything after it can assume clean types. Business rules that need the database (stock, "not in cart") aren't validation and stay in the controller.
+- **Parse, don't just check.** zod returns a new object: trimmed, lowercased, defaults filled in, unknown fields dropped. Reading that, not `req.body`, means the checked value and the used value can't differ.
+- **Rules for choosing a password aren't rules for using one.** A length rule on login would lock out anyone whose password predates it.
+- **Middleware can fail before your routes do.** Body parsing and URL decoding throw on their own, so route validation can't cover them; the error handler must.
+- **Redaction by field name misses secrets inside strings.** Don't log raw input at all.
+
 ## Open questions
+
+- **Earlier logs may hold passwords** from malformed register or login requests, if log files were kept anywhere. This app only writes to the terminal.
 
 - **`npm audit` reports 25 vulnerabilities** (3 critical in `mongodb`/`mongoose`, 2 high in `ws` via the Socket.IO client, the rest in dev tools such as Jest and nodemon). None come from the new lint tools. Upgrading is the phase 2 "npm audit, Dependabot" item; the critical ones may be worth pulling forward.
 - **No pre-commit hook or CI yet**, so lint passing depends on remembering to run it. GitHub Actions comes in phase 7; a `husky` + `lint-staged` hook could come sooner.
