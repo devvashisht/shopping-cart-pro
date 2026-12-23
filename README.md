@@ -201,7 +201,7 @@ The tab that made the change also renders straight from the HTTP response, so it
 npm test
 ```
 
-These 265 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 100 MB), and later runs take a few seconds.
+These 278 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 100 MB), and later runs take a few seconds.
 
 | File | Covers |
 |------|--------|
@@ -215,6 +215,7 @@ These 265 tests run against an in-memory MongoDB (mongodb-memory-server), so the
 | `tests/validation.test.js` | Schema validation: the 400 shape with every bad field listed, unknown fields dropped, 401 before 400, the `validate` middleware, and the 72-byte password limit |
 | `tests/errorHandler.test.js` | Malformed JSON (400), a body that is too large (413), a badly encoded URL (400), an unsupported charset (415); request bodies never logged; real errors still 500 |
 | `tests/caching.test.js` | Compression (brotli, gzip, none for tiny responses), versioned asset URLs cached for a year, `no-cache` for pages and wrong versions, `no-store` for the API, 304 for unchanged files |
+| `tests/socket.test.js` | Live updates with a real server and real Socket.IO clients: every tab of a user gets every change (WebSocket and polling), other users never do, a new tab gets the current cart, bad tokens are refused |
 | `tests/cart.test.js` | Every cart route: totals and subtotals, merging lines, stock limits, invalid quantities and IDs, missing carts and items, deleted products, separate carts per user, and the `cart:updated` emit after each change (with a fake `io`) |
 
 ### End-to-end browser test
@@ -276,7 +277,6 @@ shopping-cart/
 - **Socket.IO CORS is open.** It allows any origin (`*`). Connections still need a valid JWT.
 - **Reseeding clears carts.** Running `node seedProduct.js` changes product IDs, which empties existing carts.
 - **Images need the internet.** The sample product images come from `placehold.co`.
-- **No socket tests yet.** The API tests check that each cart change emits `cart:updated` using a fake `io`. The real Socket.IO handshake is only exercised by the browser e2e test.
 
 ## Submitting
 

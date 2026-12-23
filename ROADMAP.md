@@ -131,7 +131,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 - [x] Unit + integration (Jest + Supertest, in-memory MongoDB)
 - [x] E2E (Playwright, live cart across tabs)
 - [x] Concurrency tests (50 parallel add-to-cart, assert stock and quantity)
-- [ ] Socket tests with `socket.io-client` in Jest
+- [x] Socket tests with `socket.io-client` in Jest
 - [ ] Load tests in CI
 - [ ] Contract tests between services (phase 9)
 - [ ] Security scan (OWASP ZAP)

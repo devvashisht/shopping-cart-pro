@@ -85,6 +85,16 @@ Also fill one testing gap: live socket events tested in Jest.
 - Tests: `tests/caching.test.js` (19), written first; 16 failed on the old code, and the other 3 guard behaviour that already worked. 265 tests in all, and both browser tests pass.
 - Not covered: Socket.IO serves its own client file, already compressed, and the browser revalidates it on every page.
 
+### 5. Socket event tests
+
+- `tests/socket.test.js` (13 tests) runs the real `app` and `initSocket` on a real port, with one `socket.io-client` per "browser tab". No app code changed.
+  - Every tab of a user gets each add, increase, decrease and remove, with the same cart as the HTTP response, over WebSocket and over polling.
+  - Another user never gets it; a refused change sends nothing.
+  - A new tab gets the current cart at once, including changes made while it was closed.
+  - Six kinds of missing or bad token are refused, with the exact messages `cart-live.js` checks for.
+- The feature already worked, so the tests passed on the first run. To prove they can fail, 7 bugs were put into throwaway copies, one at a time: emit to everyone, never join the room, no emit after a change, no cart on connect, emit to one tab only, accept any HMAC algorithm, don't check the signature. Each one made at least one test fail.
+- 278 tests in all.
+
 ## What I learned
 
 - **A linter finds bugs, a formatter ends arguments.** ESLint asks "is this probably wrong?"; Prettier answers "how should it look?" with no options to debate. Letting both decide layout makes them fight, so `eslint-config-prettier` turns ESLint's style rules off.
@@ -112,7 +122,14 @@ Also fill one testing gap: live socket events tested in Jest.
 - **An ETag saves the body, not the round trip.** A 304 is small but still costs a request per file; `immutable` removes the request.
 - **Brotli isn't always smaller than gzip.** The library uses a fast brotli level: it won on the product page and lost by about 30 bytes on our small scripts.
 
+- **A fake proves the call, not the delivery.** `cart.test.js` checks that `io.to(room).emit(...)` was called. It would still pass if no socket ever joined the room.
+- **Prove "nothing arrived" without sleeping.** Events on one socket arrive in order, so trigger a later event that must arrive and check that it comes first. A sleep is slow, and too short on a busy machine.
+- **Tests for working code need a deliberate bug.** Break a copy of the code on purpose and see which test notices (mutation testing).
+
 ## Open questions
+
+- **A new tab could show an old cart for a moment:** `socket.js` joins the room, then reads the cart. A change in between can be sent first, followed by the older cart. Found by reading the code, not reproduced; sequence numbers in phase 6 would fix it.
+- **A deleted user's token still opens a socket.** The HTTP API looks the user up and answers 401; the handshake only checks the token. It belongs with #5 in phase 2.
 
 - **Compression and secrets (BREACH):** compressing a response that holds both a secret and attacker-chosen text can leak the secret through its size. It needs the attacker's site to send requests as the user, which our `Authorization` header prevents. Check again in phase 2, when cookies and CSRF tokens arrive.
 - **No favicon**, so browsers log a 404 for `/favicon.ico`, as in the baseline.
