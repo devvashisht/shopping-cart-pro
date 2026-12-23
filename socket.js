@@ -9,6 +9,7 @@ const config = require("./config");
 const logger = require("./utils/logger");
 const { isOriginAllowed } = require("./utils/origin");
 const { getCartSummary } = require("./utils/cartSummary");
+const { readAuthCookie } = require("./utils/authCookie");
 
 function initSocket(httpServer) {
     const io = new Server(httpServer, {
@@ -38,7 +39,10 @@ function initSocket(httpServer) {
     // Reject connections without a valid JWT
     io.use((socket, next) => {
         try {
-            const token = socket.handshake.auth.token;
+            // Browsers send the login cookie with the handshake request.
+            // Other clients pass the token themselves, and that one wins.
+            const token =
+                socket.handshake.auth.token ?? readAuthCookie(socket.handshake.headers.cookie);
 
             if (!token) {
                 return next(new Error("Authentication token missing"));

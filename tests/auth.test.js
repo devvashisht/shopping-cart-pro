@@ -111,7 +111,8 @@ describe("POST /api/auth/register", () => {
 });
 
 describe("POST /api/auth/login", () => {
-    test("returns an HS256 token whose subject is the user ID", async () => {
+    // The cookie's own attributes are tested in authCookie.test.js
+    test("sets an HS256 token whose subject is the user ID", async () => {
         const { user } = await createUser({ email: "login@example.com" });
 
         const res = await request(app)
@@ -127,7 +128,8 @@ describe("POST /api/auth/login", () => {
         });
         expect(res.body.user.password).toBeUndefined();
 
-        const decoded = jwt.verify(res.body.token, process.env.JWT_SECRET, {
+        const [, token] = res.headers["set-cookie"][0].match(/^access_token=([^;]+)/);
+        const decoded = jwt.verify(token, process.env.JWT_SECRET, {
             algorithms: ["HS256"],
             complete: true
         });
@@ -145,7 +147,7 @@ describe("POST /api/auth/login", () => {
             .send({ email: "  LOGIN@example.com ", password: PASSWORD });
 
         expect(res.status).toBe(200);
-        expect(res.body.token).toBeDefined();
+        expect(res.body.user.email).toBe("login@example.com");
     });
 
     test.each([

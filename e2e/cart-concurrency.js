@@ -44,7 +44,11 @@ async function api(path, { method = "GET", token, body } = {}) {
         );
     }
 
-    return { status: response.status, data: await response.json() };
+    return {
+        status: response.status,
+        data: await response.json(),
+        cookies: response.headers.getSetCookie()
+    };
 }
 
 // A new user for each scenario, so the carts don't interfere
@@ -58,9 +62,15 @@ async function newUser() {
     });
     assert.equal(registered.status, 201, `Register failed: ${registered.data.message}`);
 
-    const { data } = await api("/api/auth/login", { method: "POST", body: { email, password } });
+    const { data, cookies } = await api("/api/auth/login", {
+        method: "POST",
+        body: { email, password }
+    });
 
-    return { token: data.token, user: data.user };
+    // "access_token=<token>; Path=/; HttpOnly; ..."
+    const token = cookies[0].split(";")[0].slice("access_token=".length);
+
+    return { token, user: data.user };
 }
 
 async function cartQuantity(session, productId) {
@@ -69,26 +79,33 @@ async function cartQuantity(session, productId) {
     return item ? item.quantity : 0;
 }
 
-// n tabs of the same logged-in user (one context shares localStorage)
+// n tabs of the same logged-in user (one context shares cookies and localStorage)
 async function openTabs(browser, session, n, path) {
     const context = await browser.newContext();
     context.setDefaultTimeout(10000);
     openContexts.push(context);
 
-    // Log in each tab the way auth.js does after a login
+    // The state a browser is in after a login: the cookie from the server,
+    // and the user that session.js remembers
+    await context.addCookies([
+        {
+            name: "access_token",
+            value: session.token,
+            url: BASE_URL,
+            httpOnly: true,
+            sameSite: "Strict"
+        }
+    ]);
+
     // The callback runs in the page, so it uses browser globals
     /* global location */
-    await context.addInitScript(
-        ([token, user]) => {
-            // Also runs on the blank page a new tab starts on, which has no storage
-            if (!location.protocol.startsWith("http")) {
-                return;
-            }
-            localStorage.setItem("token", token);
-            localStorage.setItem("user", JSON.stringify(user));
-        },
-        [session.token, session.user]
-    );
+    await context.addInitScript((user) => {
+        // Also runs on the blank page a new tab starts on, which has no storage
+        if (!location.protocol.startsWith("http")) {
+            return;
+        }
+        localStorage.setItem("user", JSON.stringify(user));
+    }, session.user);
 
     context.on("response", (response) => {
         if (response.status() >= 500) {

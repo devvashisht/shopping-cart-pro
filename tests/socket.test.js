@@ -42,9 +42,11 @@ afterAll(async () => {
     await disconnectTestDB();
 });
 
-function connect(auth, transport = "websocket") {
+// Browsers send the cookie with the handshake; other clients pass `auth`
+function connect({ token, cookie }, transport = "websocket") {
     const socket = connectClient(url, {
-        auth,
+        auth: { token },
+        extraHeaders: cookie ? { Cookie: cookie } : {},
         transports: [transport],
         reconnection: false,
         // Otherwise clients with the same URL share one connection
@@ -57,7 +59,7 @@ function connect(auth, transport = "websocket") {
 // Opens a tab and waits for its first cart. nextCart() gives the events in
 // the order they arrived, waiting if there is none yet, so tests never sleep.
 async function openTab(token, transport) {
-    const socket = connect({ token }, transport);
+    const socket = connect({ cookie: `access_token=${token}` }, transport);
     const received = [];
     const waiting = [];
 
@@ -191,12 +193,21 @@ describe("opening a tab", () => {
     });
 });
 
+test("a client that isn't a browser can pass the token itself", async () => {
+    const { token } = await createUser();
+    const socket = connect({ token });
+
+    const cart = await new Promise((resolve) => socket.on("cart:updated", resolve));
+
+    expect(cart.totalItems).toBe(0);
+});
+
 // cart-live.js compares these exact messages to decide whether to log out
 describe("refused connections", () => {
     const secret = process.env.JWT_SECRET;
     const subject = "507f1f77bcf86cd799439011";
 
-    test.each([
+    const cases = [
         ["no token", undefined, "Authentication token missing"],
         ["garbage", "not-a-token", "Invalid or expired token"],
         ["an expired token", signToken(subject, { expiresIn: -1 }), "Invalid or expired token"],
@@ -215,14 +226,22 @@ describe("refused connections", () => {
             jwt.sign({}, secret, { subject, algorithm: "HS512" }),
             "Invalid or expired token"
         ]
-    ])("%s", async (_, token, message) => {
-        const socket = connect({ token });
+    ];
 
-        const outcome = await new Promise((resolve) => {
+    function outcome(socket) {
+        return new Promise((resolve) => {
             socket.on("connect", () => resolve("connected"));
             socket.on("connect_error", (error) => resolve(error.message));
         });
+    }
 
-        expect(outcome).toBe(message);
+    test.each(cases)("%s in the cookie", async (_, token, message) => {
+        const cookie = token && `access_token=${token}`;
+
+        expect(await outcome(connect({ cookie }))).toBe(message);
+    });
+
+    test.each(cases)("%s passed by the client", async (_, token, message) => {
+        expect(await outcome(connect({ token }))).toBe(message);
     });
 });

@@ -1,38 +1,15 @@
 // Login state for every page. Loaded by the header right after the nav,
-// before any page script, so it can clear an expired token first.
+// before any page script.
 //  - Shows "Hi, <name>" + Logout when logged in, Login + Register when not
-//  - window.Session.handleUnauthorized(): clear the session and go to login
+//  - window.Session: start, clear, isLoggedIn, handleUnauthorized
+//
+// The login token is in an httpOnly cookie that scripts can't read, so the
+// page can't check it. It remembers only who logged in (localStorage "user"),
+// to choose what to show. That is a hint, not proof: the server checks the
+// cookie on every request, and a 401 clears the hint.
 // Wrapped in a function so its variables don't clash with page scripts.
 (function () {
     const AUTH_PAGES = ["/login", "/register"];
-
-    function clearSession() {
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
-    }
-
-    // Called on any 401 from the API or a rejected socket token
-    function handleUnauthorized() {
-        clearSession();
-
-        if (!AUTH_PAGES.includes(window.location.pathname)) {
-            window.location.href = "/login?expired=1";
-        }
-    }
-
-    // Read the exp claim without verifying (the server still verifies)
-    function isTokenExpired(token) {
-        try {
-            const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-
-            const { exp } = JSON.parse(atob(payload));
-
-            return typeof exp === "number" && exp * 1000 <= Date.now();
-        } catch {
-            // Malformed token: treat it as expired
-            return true;
-        }
-    }
 
     function readUser() {
         try {
@@ -42,32 +19,53 @@
         }
     }
 
-    let token = localStorage.getItem("token");
-
-    if (token && isTokenExpired(token)) {
-        token = null;
-        handleUnauthorized();
+    function isLoggedIn() {
+        return readUser() !== null;
     }
 
     // Toggle nav links for the current login state
-    const loggedIn = Boolean(token);
+    function renderNav() {
+        const user = readUser();
 
-    document.querySelectorAll("[data-auth='guest']").forEach((element) => {
-        element.hidden = loggedIn;
-    });
+        document.querySelectorAll("[data-auth='guest']").forEach((element) => {
+            element.hidden = user !== null;
+        });
 
-    document.querySelectorAll("[data-auth='user']").forEach((element) => {
-        element.hidden = !loggedIn;
-    });
+        document.querySelectorAll("[data-auth='user']").forEach((element) => {
+            element.hidden = user === null;
+        });
 
-    const userName = document.getElementById("nav-user-name");
-    const user = loggedIn ? readUser() : null;
+        const userName = document.getElementById("nav-user-name");
 
-    if (userName) {
-        userName.textContent = (user && user.name) || "there";
+        if (userName) {
+            userName.textContent = (user && user.name) || "there";
+        }
     }
 
-    window.Session = {
-        handleUnauthorized
-    };
+    // After a successful login
+    function start(user) {
+        localStorage.setItem("user", JSON.stringify(user));
+        renderNav();
+    }
+
+    function clear() {
+        localStorage.removeItem("user");
+        renderNav();
+    }
+
+    // Called on any 401 from the API or a refused socket
+    function handleUnauthorized() {
+        clear();
+
+        if (!AUTH_PAGES.includes(window.location.pathname)) {
+            window.location.href = "/login?expired=1";
+        }
+    }
+
+    // Earlier versions kept the token here, where any script could read it
+    localStorage.removeItem("token");
+
+    renderNav();
+
+    window.Session = { start, clear, isLoggedIn, handleUnauthorized };
 })();

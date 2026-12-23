@@ -69,8 +69,22 @@ async function run() {
         await page.click("#login-btn");
         await page.waitForURL("**/products");
 
-        const token = await page.evaluate(() => localStorage.getItem("token"));
-        assert.ok(token, "JWT token should be saved in localStorage");
+        // The token is in a cookie the browser sends but scripts can't read
+        const cookie = await loginCookie(context);
+        assert.ok(cookie, "Login should set the access_token cookie");
+        assert.equal(cookie.httpOnly, true);
+        assert.equal(cookie.sameSite, "Strict");
+
+        // This callback runs in the page, so it uses browser globals
+        /* global document */
+        const visibleToScripts = await page.evaluate(() =>
+            JSON.stringify([document.cookie, { ...localStorage }, { ...sessionStorage }])
+        );
+        assert.ok(
+            !visibleToScripts.includes(cookie.value),
+            "Page scripts must not be able to read the token"
+        );
+        step("Token is in an httpOnly cookie; page scripts can't read it");
 
         // Nav shows the signed-in user instead of Login / Register
         await page.locator("#nav-user-name", { hasText: "E2E User" }).waitFor();
@@ -163,34 +177,39 @@ async function run() {
         // 8. A token the server rejects (bad signature, not yet expired)
         //    must clear the session and send the user to login
         await liveCartPage.close();
-        await page.evaluate(() => {
-            const encode = (value) =>
-                btoa(JSON.stringify(value))
-                    .replace(/=+$/, "")
-                    .replace(/\+/g, "-")
-                    .replace(/\//g, "_");
-            const forged = [
-                encode({ alg: "HS256", typ: "JWT" }),
-                encode({
-                    sub: "000000000000000000000000",
-                    exp: Math.floor(Date.now() / 1000) + 3600
-                }),
-                "invalid-signature"
-            ].join(".");
-            localStorage.setItem("token", forged);
-        });
+        const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+        const forged = [
+            encode({ alg: "HS256", typ: "JWT" }),
+            encode({
+                sub: "000000000000000000000000",
+                exp: Math.floor(Date.now() / 1000) + 3600
+            }),
+            "invalid-signature"
+        ].join(".");
+        await context.addCookies([{ ...cookie, value: forged }]);
         await page.goto(`${BASE_URL}/cart`);
         await page.waitForURL("**/login?expired=1");
         await page.locator("#auth-message", { hasText: "Your session has expired" }).waitFor();
         assert.equal(
-            await page.evaluate(() => localStorage.getItem("token")),
+            await page.evaluate(() => localStorage.getItem("user")),
             null,
-            "Rejected token should be removed from localStorage"
+            "The page should forget the user after a refused token"
         );
         assert.equal(await page.locator("nav a[href='/login']").isVisible(), true);
         step("Rejected token: session cleared, redirected to login with a message");
 
-        // 9. / opens the product list
+        // 9. Logging in replaces the refused cookie; logout deletes it
+        await page.fill("#email", email);
+        await page.fill("#password", password);
+        await page.click("#login-btn");
+        await page.waitForURL("**/products");
+        await page.click("#logout-link");
+        await page.waitForURL("**/login");
+        assert.equal(await loginCookie(context), undefined, "Logout should delete the cookie");
+        assert.equal(await page.locator("nav a[href='/login']").isVisible(), true);
+        step("Logout deleted the cookie");
+
+        // 10. / opens the product list
         await page.goto(BASE_URL);
         await page.waitForURL("**/products");
         step("/ redirects to /products");
@@ -204,6 +223,10 @@ async function run() {
     } finally {
         await browser.close();
     }
+}
+
+async function loginCookie(context) {
+    return (await context.cookies(BASE_URL)).find((c) => c.name === "access_token");
 }
 
 async function assertTotalItems(page, expected) {

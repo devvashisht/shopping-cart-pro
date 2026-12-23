@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Week 3 Step 2: Login token in an httpOnly cookie</title>
+<meta name="claude:search" content="An illustrated explainer of moving a JWT from localStorage to an httpOnly cookie in a Node.js Express app. A diagram shows an injected script copying the token before, and being blocked after. Covers HttpOnly, SameSite, Secure and Expires, logout through the server, Socket.IO with cookies, and what the change does not protect against.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical explainer for someone learning, calm and exact
+   IDEA a survey map: the parts of the system as places, requests as routes between them
+   PICTURE one diagram of the mechanism, before against after
+   COLOUR land white-green ground, sea blue bands, contour brown for before, magenta for after
+   TYPE Overpass 800 + Overpass, Overpass Mono for code
+   LAYOUT title, finding and diagram first; then bands of text beside code, stacked under 760px */
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--ink:light-dark(#13242e,#e4edef);--sea:light-dark(#bfe3ee,#123642);--soft:light-dark(#4a5d66,#9fb3ba);--line:light-dark(#d3dcd6,#24404b);--brown:light-dark(#a8551b,#e0874a);--mag:light-dark(#d6127e,#ff5aac);--code:light-dark(#f1f4ea,#0a161c);--panel:light-dark(#ffffff,#112630)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Overpass,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+.sea{background:var(--sea)}
+h1{font-weight:800;font-size:clamp(32px,4.6vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance;max-width:20ch}
+h2{font-weight:800;font-size:clamp(24px,2.6vw,30px);line-height:1.15;letter-spacing:-.01em;margin:0 0 12px;text-wrap:balance}
+h3{font-size:18px;margin:22px 0 6px}
+p{margin:0 0 12px;max-width:68ch}
+.lede{font-size:clamp(17px,1.6vw,19px);max-width:62ch}
+.nav{display:flex;gap:6px 18px;flex-wrap:wrap;margin-top:18px;font-size:15px}
+.nav a{color:var(--ink);text-decoration-color:var(--mag);text-underline-offset:3px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:22px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px 16px 10px}
+.card h3{margin:0 0 2px}
+.card .sub{color:var(--soft);font-size:15px;margin-bottom:6px}
+figure{margin:0}
+figcaption{color:var(--soft);font-size:15px;margin-top:6px}
+svg.dia{width:100%;height:auto;display:block;font-family:Overpass,sans-serif}
+.bad{color:var(--brown)}
+.good{color:var(--mag)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+pre{background:var(--code);border:1px solid var(--line);border-radius:6px;padding:12px 14px;font:14px/1.5 "Overpass Mono",ui-monospace,monospace;overflow-x:auto;margin:8px 0 12px}
+code{font-family:"Overpass Mono",ui-monospace,monospace;font-size:.9em;overflow-wrap:anywhere}
+pre code{font-size:inherit;overflow-wrap:normal}
+.k{color:var(--mag)}
+.c{color:var(--soft)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;border-bottom:2px solid var(--ink)}
+td.x{color:var(--brown)}
+td.v{color:var(--mag)}
+ol.steps{padding-left:22px;margin:6px 0 12px;max-width:68ch}
+ol.steps li{margin-bottom:6px}
+.note{border-left:3px solid var(--mag);padding:2px 0 2px 14px;margin:14px 0;max-width:68ch}
+.copy{font:600 14px Overpass,sans-serif;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:8px 12px;min-height:40px;cursor:pointer}
+.copy:focus-visible,.nav a:focus-visible{outline:2px solid var(--mag);outline-offset:2px}
+.foot{color:var(--soft);font-size:15px}
+@media(max-width:760px){.pair,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);text-align:left;color:var(--soft)}}
+@media(max-width:600px){svg.dia{min-width:680px}.stack td{display:flow-root;padding-left:7em;text-align:left}.stack td::before{float:left;width:6.5em;margin-left:-7em}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+<div class="wrap">
+<h1>Page scripts can no longer read the login token</h1>
+<p class="lede">The token used to sit in <code>localStorage</code>, where any script on the page could copy it. It now travels in an <b><code>httpOnly</code> cookie</b>, which the browser sends by itself and hides from scripts. A browser test looks for the token everywhere a script can look, and doesn't find it. All 298 tests and both browser tests pass.</p>
+<figure class="card">
+<div class="scroll">
+<svg class="dia" viewBox="0 0 900 330" role="img" aria-label="Before: an injected script reads the token from localStorage and sends it to an attacker. After: the token is in the browser's cookie store, which the script can't read, and the browser adds it to requests to the server.">
+<defs><marker id="a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="context-stroke"/></marker></defs>
+<g font-size="17" font-weight="800"><text x="20" y="28" fill="var(--brown)">Before</text><text x="480" y="28" fill="var(--mag)">After</text></g>
+<g fill="var(--panel)" stroke="var(--line)" stroke-width="2"><rect x="20" y="45" width="230" height="265" rx="6"/><rect x="480" y="45" width="230" height="265" rx="6"/><rect x="330" y="220" width="110" height="60" rx="6"/><rect x="780" y="90" width="110" height="60" rx="6"/></g>
+<g font-size="15" font-weight="800" fill="currentColor"><text x="35" y="70">Page</text><text x="495" y="70">Browser</text></g>
+<g fill="var(--panel)" stroke="var(--brown)" stroke-width="2"><rect x="40" y="90" width="190" height="60" rx="6"/><rect x="40" y="220" width="190" height="60" rx="6"/></g>
+<rect x="500" y="90" width="190" height="60" rx="6" fill="var(--sea)" stroke="var(--mag)" stroke-width="3"/>
+<rect x="500" y="220" width="190" height="60" rx="6" fill="var(--panel)" stroke="var(--brown)" stroke-width="2"/>
+<g font-size="14" font-weight="600" fill="currentColor" text-anchor="middle"><text x="135" y="116">localStorage</text><text x="135" y="136">token</text><text x="135" y="255">Injected script</text><text x="385" y="255">Attacker</text><text x="595" y="116">Cookie store</text><text x="595" y="136">token, httpOnly</text><text x="595" y="255">Injected script</text><text x="835" y="125">Our server</text></g>
+<g stroke="var(--brown)" stroke-width="2"><line x1="135" y1="152" x2="135" y2="216" marker-end="url(#a6)"/><line x1="252" y1="250" x2="326" y2="250" marker-end="url(#a6)"/></g>
+<text x="147" y="190" font-size="13" fill="var(--brown)">reads it</text>
+<text x="290" y="238" font-size="13" fill="var(--brown)" text-anchor="middle">copy</text>
+<line x1="694" y1="120" x2="776" y2="120" stroke="var(--mag)" stroke-width="2" marker-end="url(#a6)"/>
+<text x="744" y="108" font-size="13" fill="var(--mag)" text-anchor="middle">sends</text>
+<line x1="595" y1="218" x2="595" y2="190" stroke="var(--brown)" stroke-width="2"/>
+<line x1="560" y1="186" x2="630" y2="186" stroke="var(--mag)" stroke-width="5"/>
+<text x="642" y="191" font-size="13" fill="var(--mag)">hidden</text>
+</svg>
+</div>
+<figcaption>Injecting script into a page is called XSS, cross-site scripting. The cookie doesn't stop the injection, but the token can't be taken away.</figcaption>
+</figure>
+<nav class="nav" aria-label="Sections"><a href="#expected">Expected and delivered</a><a href="#before">What was wrong</a><a href="#changed">What changed</a><a href="#how">How it works</a><a href="#why">Why it's useful</a><a href="#proof">Proof</a><a href="#run">Run it</a><a href="#lessons">Lessons</a></nav>
+</div>
+</header>
+
+<section class="band sea" id="expected">
+<div class="wrap">
+<h2>Expected and delivered</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Plan said</th><th>Delivered</th><th>Difference</th></tr></thead>
+<tbody>
+<tr><td>Login sets an <code>httpOnly</code> cookie</td><td>Done, with <code>SameSite=Strict</code>, and <code>Secure</code> in production</td><td>None</td></tr>
+<tr><td>The token leaves <code>localStorage</code> and the login response</td><td>Done. A token left from before is deleted</td><td>None</td></tr>
+<tr><td>API clients can still send <code>Authorization: Bearer</code></td><td>Done. The header wins over the cookie</td><td>They now read the token from the cookie at login</td></tr>
+<tr><td>(not planned here)</td><td><code>POST /api/auth/logout</code></td><td>A script can't delete an <code>httpOnly</code> cookie, so the server must</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band" id="before">
+<div class="wrap two">
+<div>
+<h2>What was wrong</h2>
+<p>This is problem <b>#6</b> on the roadmap. Everything in <code>localStorage</code> is open to every script on the page: ours, a library's, or one an attacker manages to inject. One line was enough to take the token, and it worked from any computer for up to an hour.</p>
+<p>The Content-Security-Policy from week 1 makes injection hard. This step limits the damage if it happens anyway.</p>
+</div>
+<div>
+<pre><code><span class="c">// public/js/auth.js, before</span>
+<span class="bad">localStorage.setItem("token", data.token);</span>
+
+<span class="c">// every request, before</span>
+headers: {
+  <span class="bad">Authorization: `Bearer ${token}`</span>
+}</code></pre>
+</div>
+</div>
+</section>
+
+<section class="band sea" id="changed">
+<div class="wrap">
+<h2>What changed</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>File</th><th>What it does now</th></tr></thead>
+<tbody>
+<tr><td><code>utils/authCookie.js</code></td><td>New. Sets, deletes and reads the cookie; the only place that knows its name and attributes</td></tr>
+<tr><td><code>authController.js</code>, <code>authRoutes.js</code></td><td>Login sets the cookie. New logout route deletes it</td></tr>
+<tr><td><code>authMiddleware.js</code>, <code>socket.js</code></td><td>Take the token from the client itself, or else from the cookie</td></tr>
+<tr><td><code>public/js/session.js</code></td><td>Remembers only who logged in, to choose what the nav shows</td></tr>
+<tr><td>Other browser scripts</td><td>No token anywhere</td></tr>
+<tr><td><code>tests/</code>, <code>e2e/</code></td><td>New <code>authCookie.test.js</code>; socket and browser tests use the cookie</td></tr>
+</tbody>
+</table>
+</div>
+<div class="two">
+<pre><code><span class="c">// utils/authCookie.js</span>
+const COOKIE_OPTIONS = {
+  <span class="k">httpOnly: true</span>,
+  <span class="k">sameSite: "strict"</span>,
+  secure: config.isProduction,
+  path: "/"
+};</code></pre>
+<pre><code><span class="c">// public/js/cart.js</span>
+const response = await <span class="k">fetch("/api/cart")</span>;
+
+<span class="c">// public/js/cart-live.js</span>
+const socket = <span class="k">io()</span>;</code></pre>
+</div>
+</div>
+</section>
+
+<section class="band" id="how">
+<div class="wrap two">
+<div>
+<h2>How it works</h2>
+<ol class="steps">
+<li>Login answers with a <code>Set-Cookie</code> header. The browser stores the cookie.</li>
+<li>The browser adds it to every request to this server, including the one that opens a Socket.IO connection. No script is involved.</li>
+<li>The server reads the token from the cookie and checks it exactly as before.</li>
+<li>Logout answers with the same cookie, empty and already expired. The browser deletes it.</li>
+</ol>
+<h3>What each attribute does</h3>
+<table class="stack">
+<thead><tr><th>Attribute</th><th>Effect</th></tr></thead>
+<tbody>
+<tr><td><code>HttpOnly</code></td><td>Hidden from scripts</td></tr>
+<tr><td><code>SameSite=Strict</code></td><td>Not sent with requests other sites start</td></tr>
+<tr><td><code>Secure</code></td><td>Sent over HTTPS only</td></tr>
+<tr><td><code>Expires</code></td><td>Deleted when the token expires</td></tr>
+</tbody>
+</table>
+</div>
+<div>
+<h3>How does the page know who is logged in?</h3>
+<p>It can't see the cookie, so it keeps the user's name in <code>localStorage</code> and shows "Hi, name". That is a hint, not proof. Someone who edits it changes only what their own nav shows, because the server checks the cookie every time.</p>
+<h3>Why does the header win?</h3>
+<p>If a request has both, only the <code>Authorization</code> header counts, even when it is wrong. Falling back to the cookie would answer as a different user from the one the client named.</p>
+<h3>If logout can't reach the server</h3>
+<p>The cookie is still there, so the user is still logged in. The page says "Logout failed, try again" instead of pretending.</p>
+</div>
+</div>
+</section>
+
+<section class="band sea" id="why">
+<div class="wrap two">
+<div>
+<h2>Why it's useful</h2>
+<ul>
+<li>A stolen token works from anywhere, unseen. With the cookie, an attacker's script can only act while the page is open.</li>
+<li>Less code: seven places no longer handle a token.</li>
+<li>Pages can later know who is asking, since the cookie also comes with page requests.</li>
+</ul>
+</div>
+<div>
+<h3>Costs and what's not solved</h3>
+<ul>
+<li><b>Injected script can still act as the user</b> on the open page. It just can't take the token away.</li>
+<li>Browsers now send the login by themselves, which is what CSRF attacks use. <code>SameSite</code> stops most of it; step 3 closes the rest.</li>
+<li>Logout doesn't cancel the token itself. A copy made earlier works until it expires (#7, step 5).</li>
+<li>Other tabs notice a logout only at their next request.</li>
+<li>A web page on another site listed in <code>CORS_ORIGINS</code> can no longer get a token by logging in.</li>
+<li>Everyone who was logged in has to log in once more.</li>
+</ul>
+</div>
+</div>
+</section>
+
+<section class="band" id="proof">
+<div class="wrap">
+<h2>Proof</h2>
+<p>The tests were written first. On the old code, <b>24 failed</b>, across the cookie, login and socket tests. All 298 pass now, 20 more than before, with lint and the format check.</p>
+<p>The browser test logs in with real Chrome, then collects everything a script can read: <code>document.cookie</code>, <code>localStorage</code> and <code>sessionStorage</code>. The token isn't there, while the cart and live updates work. It also swaps in a forged cookie, which sends the user to the login page, and checks that logout deletes the cookie.</p>
+<p>A separate check opened the site as someone logged in the old way: the old token was deleted, and they were sent to log in again.</p>
+</div>
+</section>
+
+<section class="band sea" id="run">
+<div class="wrap two">
+<div>
+<h2>Run it yourself</h2>
+<pre><code>npx jest tests/authCookie.test.js tests/socket.test.js
+npm run dev</code></pre>
+<ol class="steps">
+<li>Log in, then open DevTools, Application, Cookies. <code>access_token</code> has a tick under HttpOnly.</li>
+<li>In the Console, type <code>document.cookie</code>. The answer is an empty string.</li>
+<li>Type <code>localStorage</code>. You see only <code>user</code>.</li>
+<li>Delete the cookie in DevTools and reload. You are sent to the login page.</li>
+</ol>
+</div>
+<div id="lessons">
+<h2>Lessons and mistakes</h2>
+<ul>
+<li><b><code>httpOnly</code> limits theft, not misuse.</b> Preventing injection still matters most.</li>
+<li><b>Moving a secret changes who can delete it.</b> The plan had logout in step 5, but without a logout route the link would have stopped working now.</li>
+<li><b>A cookie is only replaced by one with the same name, path and domain</b>, so one file owns those settings.</li>
+<li><b>Newest isn't always right.</b> The latest <code>cookie</code> package needs Node 22, and this project supports Node 20. The version Express already uses does the job.</li>
+</ul>
+</div>
+</div>
+<p class="foot wrap">Week 3, step 2: login token in an httpOnly cookie. Branch <code>week-03/step-02-httponly-cookie</code>, tag <code>week-03-step-02</code>, 23 December 2026.</p>
+</section>
+
+</body>
+</html>

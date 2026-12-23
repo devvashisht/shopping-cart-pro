@@ -37,9 +37,9 @@ Run these from this folder, since `dotenv` loads `.env` from the current working
 
 The test helper passes `runtimeAdapters: { os }` to `mongoose.connect`. Without it, the MongoDB driver's dynamic `import("os")` fails under Jest and the handshake is rejected with "Missing required sub-document 'driver'". Keep it when changing the connection code.
 
-`e2e/cart-flow.js` uses `playwright-core` to drive the installed Google Chrome (`channel: "chrome"`; no browser download). It registers a new `e2e-<timestamp>@example.com` user on every run, logs in, opens a second tab on `/cart`, adds the first in-stock product, then increases, decreases and removes it in the cart, checking that the second tab and the nav badge update live. Set `HEADLESS=1` to hide the window, `SLOW_MO=<ms>` to change the delay between steps and `BASE_URL` to test another server. When it fails, it saves `e2e/failure.png`, which is gitignored.
+`e2e/cart-flow.js` uses `playwright-core` to drive the installed Google Chrome (`channel: "chrome"`; no browser download). It registers a new `e2e-<timestamp>@example.com` user on every run, logs in, opens a second tab on `/cart`, adds the first in-stock product, then increases, decreases and removes it in the cart, checking that the second tab and the nav badge update live. It also checks that page scripts can't read the token, that a forged cookie sends the user to login, and that logout deletes the cookie. Set `HEADLESS=1` to hide the window, `SLOW_MO=<ms>` to change the delay between steps and `BASE_URL` to test another server. When it fails, it saves `e2e/failure.png`, which is gitignored.
 
-`e2e/cart-concurrency.js` opens several tabs of one user (logged in by an init script that sets `localStorage`) and clicks in all of them at once: add in 2 tabs on an empty cart, add in 5 tabs, `+` in 2 cart tabs, the last unit of stock from 3 tabs, `×` and `−` in 2 tabs. A Playwright route "gate" holds the cart requests until every tab has sent one, then releases them together, so they reach the server at the same time on every run. It checks the tab messages, the badges and the cart via the API, and fails on any 5xx or browser error. Each scenario registers its own `e2e-conc-…@example.com` user and runs even if an earlier one failed. It uses the first product with stock ≥ 10. A full `npm run test:e2e` makes about 100 API requests, so repeated runs within 15 minutes can hit `RATE_LIMIT_API_MAX` (300); restart the server or raise it in `.env`.
+`e2e/cart-concurrency.js` opens several tabs of one user (logged in by adding the cookie to the browser context, plus an init script that sets `user` in `localStorage`) and clicks in all of them at once: add in 2 tabs on an empty cart, add in 5 tabs, `+` in 2 cart tabs, the last unit of stock from 3 tabs, `×` and `−` in 2 tabs. A Playwright route "gate" holds the cart requests until every tab has sent one, then releases them together, so they reach the server at the same time on every run. It checks the tab messages, the badges and the cart via the API, and fails on any 5xx or browser error. Each scenario registers its own `e2e-conc-…@example.com` user and runs even if an earlier one failed. It uses the first product with stock ≥ 10. A full `npm run test:e2e` makes about 100 API requests, so repeated runs within 15 minutes can hit `RATE_LIMIT_API_MAX` (300); restart the server or raise it in `.env`.
 
 ## Environment
 
@@ -80,6 +80,7 @@ A reachable MongoDB is required; the server exits if the connection fails.
 - `middleware/security.js` - `helmet` (strict CSP; HSTS and `upgrade-insecure-requests` only in production) and `cors` (only `CORS_ORIGINS`), mounted right after the request logger
 - `middleware/rateLimit.js` - `createApiLimiter` (all `/api` except `/api/health`) and `createAuthLimiter` (`/api/auth`, failed requests only); 429 with `{ success, message }`, `Retry-After` and `RateLimit` headers. Mounted before the body parsers. In-memory store
 - `middleware/caching.js` - `Cache-Control`: `revalidate` (`no-cache`, the default for pages and errors), `neverStore` (`no-store`, all `/api`), and `staticFiles` (`express.static`; one year `immutable` only when `?v=` matches the file's current hash, otherwise `no-cache`). `compression()` is mounted just before them in `app.js`
+- `utils/authCookie.js` - `setAuthCookie(res, token)`, `clearAuthCookie(res)`, `readAuthCookie(cookieHeader)` (used by `authenticateUser` and `socket.js`)
 - `utils/assets.js` - `asset(url)` for views and `fileVersion(path)`: the first 12 hex characters of the content's SHA-256, re-read only when the file's time or size changes
 - `middleware/validate.js` - `validate({ params, query, body })`: checks the request against zod schemas, puts the parsed values in `req.valid`, or answers 400 with `{ success, message, errors: [{ field, message }] }` (`message` is the first error)
 - `schemas/` - zod schemas for request input; `common.js` has `objectId(message)`, `productId` and `text(label)`
@@ -95,7 +96,7 @@ A reachable MongoDB is required; the server exits if the connection fails.
 
 | Method | Path | Auth |
 |--------|------|------|
-| POST | `/api/auth/register`, `/api/auth/login` | none |
+| POST | `/api/auth/register`, `/api/auth/login`, `/api/auth/logout` | none |
 | GET | `/api/users/profile` | user |
 | GET | `/api/users/admin` | admin |
 | GET | `/api/products`, `/api/products/:id` | none |
@@ -109,22 +110,23 @@ Pages: `/products`, `/cart`, `/login`, `/register`. `/` redirects to `/products`
 ## Auth
 
 - The user ID is stored in the JWT `sub` claim, signed and verified with HS256.
-- HTTP requests send `Authorization: Bearer <token>`. Sockets send `auth: { token }` and join the room `user:<id>`.
+- Login puts the token in the `access_token` cookie (`httpOnly`, `SameSite=Strict`, `Secure` in production, expires with the token), never in the response body. `utils/authCookie.js` is the only place that knows its name and attributes. `POST /api/auth/logout` deletes it; the token itself stays valid until it expires.
+- Other clients send `Authorization: Bearer <token>`, or `auth: { token }` for sockets. That wins over the cookie: if the header is present, the cookie is ignored. Sockets join the room `user:<id>`.
 
 ## Real-time updates
 
 - After add, update or remove, the controller emits `cart:updated` with the cart summary to `user:<id>` through `req.app.get("io")`. Each socket also gets one `cart:updated` on connect.
 - `cart-live.js` updates the nav badge `#cart-count` and re-dispatches the summary as a `window` `cart:updated` event; `cart.js` listens and calls `renderCart`. Page scripts load before the footer, so their listeners exist first.
-- Browser scripts are classic scripts sharing one global scope (`cart.js` has a top-level `const token`), so keep new shared scripts inside an IIFE.
-- The browser keeps `token` and `user` in `localStorage`, so page routes cannot know who is logged in.
-- `public/js/session.js` is loaded by the header right after the nav, before page scripts. It clears a token whose `exp` has passed, shows `[data-auth="user"]` or `[data-auth="guest"]` nav items (with the name in `#nav-user-name`), and exposes `window.Session.handleUnauthorized()`.
+- Browser scripts are classic scripts sharing one global scope, so keep new shared scripts inside an IIFE.
+- The browser keeps only `user` in `localStorage`, a hint for what to show; scripts can't see the token. Never put a token in `localStorage`, a response body or a page.
+- `public/js/session.js` is loaded by the header right after the nav, before page scripts. It shows `[data-auth="user"]` or `[data-auth="guest"]` nav items (with the name in `#nav-user-name`), and exposes `window.Session`: `start(user)`, `clear()`, `isLoggedIn()` and `handleUnauthorized()`.
 - Page scripts call `window.Session.handleUnauthorized()` on any 401, and `cart-live.js` calls it when the socket rejects the token. It clears the session and redirects to `/login?expired=1` (not on `/login` or `/register`), where `auth.js` shows "Your session has expired".
 - `User.password` has `select: false`; use `.select("+password")` only to verify credentials.
 - New users get the `customer` role. No route creates an admin.
 
 ## Conventions
 
-- Controllers are `async (req, res, next)`, return `{ success, message?, data? }` (auth returns `user` and `token`), and pass unexpected errors to `next(error)`.
+- Controllers are `async (req, res, next)`, return `{ success, message?, data? }` (auth returns `user`), and pass unexpected errors to `next(error)`.
 - Every route that takes input has a schema in `schemas/` and `validate(...)` before its controller (after `authenticateUser`, so a missing token is a 401 first). Controllers read only `req.valid.params`/`.query`/`.body`, never `req.body`, `req.params` or `req.query`. Checks that need the database (stock, not found) stay in the controller. The schema is also what stops operator injection: a JSON body can carry `{ "$ne": null }` or `{ "$regex": "." }`, which MongoDB reads as operators (NoSQL operator injection). `tests/nosqlInjection.test.js` covers every route; add cases for new ones.
 - For a lookup built from user input, wrap the filter in `mongoose.sanitizeFilter(...)` as a backstop (login and register do). Never set it globally: it also wraps the cart's own `$elemMatch`/`$lte`/`$ne` filters, and every add to cart fails. Form bodies are parsed with `extended: false`, so `a[$ne]=1` stays a flat key.
 - Password rules (8 characters, 72 bytes) belong in `registerBody` only. `loginBody` checks presence, so a rule change never locks out existing users.
