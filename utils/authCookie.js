@@ -1,40 +1,59 @@
-// The cookie that carries the login token (JWT). The browser stores it and
-// sends it with every request to this server by itself; page scripts never
-// see it. One place for its name and attributes, because a cookie is only
-// deleted when the attributes match those it was set with.
+// The two login cookies. The browser stores them and sends them by itself;
+// page scripts never see them. One place for their names and attributes,
+// because a cookie is only deleted when the path matches the one it was set
+// with.
+//  - access_token: a JWT, sent with every request to this server
+//  - refresh_token: gets a new access token, sent only to /api/auth
 
 const cookie = require("cookie");
 const jwt = require("jsonwebtoken");
 
 const config = require("../config");
 
-const COOKIE_NAME = "access_token";
-
-const COOKIE_OPTIONS = {
-    // Hidden from document.cookie, so injected code can't steal the token
+const COMMON_OPTIONS = {
+    // Hidden from document.cookie, so injected code can't steal the tokens
     httpOnly: true,
     // Never sent with requests that another site starts
     sameSite: "strict",
     // HTTPS only. Off in development, which runs on plain http
-    secure: config.isProduction,
-    path: "/"
+    secure: config.isProduction
 };
+
+const ACCESS = { name: "access_token", options: { ...COMMON_OPTIONS, path: "/" } };
+
+// The stronger token travels as little as possible
+const REFRESH = { name: "refresh_token", options: { ...COMMON_OPTIONS, path: "/api/auth" } };
 
 function setAuthCookie(res, token) {
     // The browser drops the cookie at the moment the token expires
     const { exp } = jwt.decode(token);
 
-    res.cookie(COOKIE_NAME, token, { ...COOKIE_OPTIONS, expires: new Date(exp * 1000) });
+    res.cookie(ACCESS.name, token, { ...ACCESS.options, expires: new Date(exp * 1000) });
 }
 
-function clearAuthCookie(res) {
-    res.clearCookie(COOKIE_NAME, COOKIE_OPTIONS);
+function setRefreshCookie(res, token, expiresAt) {
+    res.cookie(REFRESH.name, token, { ...REFRESH.options, expires: expiresAt });
+}
+
+function clearAuthCookies(res) {
+    res.clearCookie(ACCESS.name, ACCESS.options);
+    res.clearCookie(REFRESH.name, REFRESH.options);
 }
 
 // Takes the raw Cookie header, so it works for Express requests and for
 // Socket.IO handshakes. Returns undefined when the cookie isn't there.
 function readAuthCookie(cookieHeader) {
-    return cookie.parse(cookieHeader || "")[COOKIE_NAME];
+    return cookie.parse(cookieHeader || "")[ACCESS.name];
 }
 
-module.exports = { setAuthCookie, clearAuthCookie, readAuthCookie };
+function readRefreshCookie(cookieHeader) {
+    return cookie.parse(cookieHeader || "")[REFRESH.name];
+}
+
+module.exports = {
+    setAuthCookie,
+    setRefreshCookie,
+    clearAuthCookies,
+    readAuthCookie,
+    readRefreshCookie
+};

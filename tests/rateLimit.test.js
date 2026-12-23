@@ -70,6 +70,23 @@ describe("auth limiter", () => {
         expect((await register()).status).toBe(429);
     });
 
+    // Everyone in an office shares one IP: a colleague's wrong passwords must
+    // not log the others out when their access token needs renewing. Refresh
+    // tokens are too long to guess, so they need no login limit.
+    test("doesn't count or block refreshes", async () => {
+        const testApp = authApp({ limit: 2 });
+        const refresh = () => request(testApp).post("/api/auth/refresh");
+
+        for (let i = 0; i < 3; i++) {
+            expect((await refresh()).status).toBe(401);
+        }
+
+        expect((await login(testApp, user.email, "wrong")).status).toBe(401);
+        expect((await login(testApp, user.email, "wrong")).status).toBe(401);
+        expect((await login(testApp, user.email, "wrong")).status).toBe(429);
+        expect((await refresh()).status).toBe(401);
+    });
+
     test("without a trusted proxy, a fake X-Forwarded-For can't buy a fresh limit", async () => {
         const testApp = authApp({ limit: 2 });
 

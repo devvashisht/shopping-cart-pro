@@ -21,10 +21,11 @@ node seedProduct.js   # DESTRUCTIVE: deletes all products, then inserts 4 sample
 npm run dev           # nodemon
 npm start             # node
 npm test              # Jest + Supertest API tests on an in-memory MongoDB
-npm run test:e2e      # the three browser tests below; needs the server running
+npm run test:e2e      # the four browser tests below; needs the server running
 npm run test:e2e:flow         # e2e/cart-flow.js only
 npm run test:e2e:concurrency  # e2e/cart-concurrency.js only
 npm run test:e2e:csrf         # e2e/csrf.js only
+npm run test:e2e:session      # e2e/session.js only
 npm run lint          # ESLint: likely bugs (undefined names, unused vars, ==)
 npm run format        # Prettier: rewrite files in the house style
 npm run format:check  # Prettier: list files that aren't formatted (no changes)
@@ -44,6 +45,8 @@ The test helper passes `runtimeAdapters: { os }` to `mongoose.connect`. Without 
 
 `e2e/csrf.js` starts a small server on another port as "another site" (same-site to the browser, so the `SameSite=Strict` cookie is sent) and checks that its auto-submitted forms can't add to the cart or log the user out, while our own page can.
 
+`e2e/session.js` deletes the `access_token` cookie, as the browser does when it expires, and checks that pages renew the login: on a click, on page load (one refresh for the page and its socket), in three tabs held until all have sent the same refresh token, and after a 503 from `/refresh`.
+
 ## Environment
 
 Copy `.env.example` to `.env`. Never print or commit `.env` values.
@@ -52,7 +55,7 @@ Copy `.env.example` to `.env`. Never print or commit `.env` values.
 |----------|----------|---------|
 | `MONGO_URI` | yes | |
 | `JWT_SECRET` | yes | |
-| `JWT_EXPIRES_IN` | no | `1h` |
+| `JWT_EXPIRES_IN` | no | `15m`; access token only |
 | `PORT` | no | `3000` |
 | `NODE_ENV` | no | `development` (`test`, `production`) |
 | `LOG_LEVEL` | no | `info`; `silent` when `NODE_ENV=test` |
@@ -76,15 +79,16 @@ A reachable MongoDB is required; the server exits if the connection fails.
 - `routes/healthRoutes.js` - `/health/live` (process only, never the database) and `/health/ready` (503 when `mongoose.connection` isn't connected or `shuttingDown`); `Cache-Control: no-store`
 - `middleware/shutdown.js` - `Connection: close` on responses while `shuttingDown`
 - `config/db.js` - Mongoose connection
-- `models/` - `User`, `Product`, `Cart` (one cart per user)
+- `models/` - `User`, `Product`, `Cart` (one cart per user), `Session` (one per login; `_id` is a random UUID, TTL index on `expiresAt`)
 - `routes/`, `controllers/` - API; page routes in `routes/pageRoutes.js` query models directly
 - `utils/logger.js` - the pino logger (pretty in development, JSON otherwise, secrets redacted); `createLogger` for tests
 - `middleware/requestLogger.js` - pino-http, mounted first: request ID (`X-Request-Id`, reused if safe), one log line per request, `req.log`
 - `middleware/security.js` - `helmet` (strict CSP; HSTS and `upgrade-insecure-requests` only in production) and `cors` (only `CORS_ORIGINS`), mounted right after the request logger
 - `middleware/csrf.js` - `refuseOtherSites`: 403 for any request except GET, HEAD and OPTIONS whose `Origin` isn't this server (`req.host`) or in `CORS_ORIGINS`; no `Origin` means not a browser, and passes. Mounted for every route, before the rate limits, so refused requests don't use up a visitor's login attempts
-- `middleware/rateLimit.js` - `createApiLimiter` (all `/api` except `/api/health`) and `createAuthLimiter` (`/api/auth`, failed requests only); 429 with `{ success, message }`, `Retry-After` and `RateLimit` headers. Mounted before the body parsers. In-memory store
+- `middleware/rateLimit.js` - `createApiLimiter` (all `/api` except `/api/health`) and `createAuthLimiter` (`/api/auth` except `/refresh`, failed requests only); 429 with `{ success, message }`, `Retry-After` and `RateLimit` headers. Mounted before the body parsers. In-memory store
 - `middleware/caching.js` - `Cache-Control`: `revalidate` (`no-cache`, the default for pages and errors), `neverStore` (`no-store`, all `/api`), and `staticFiles` (`express.static`; one year `immutable` only when `?v=` matches the file's current hash, otherwise `no-cache`). `compression()` is mounted just before them in `app.js`
-- `utils/authCookie.js` - `setAuthCookie(res, token)`, `clearAuthCookie(res)`, `readAuthCookie(cookieHeader)` (used by `authenticateUser` and `socket.js`)
+- `utils/authCookie.js` - `setAuthCookie(res, token)`, `setRefreshCookie(res, token, expiresAt)`, `clearAuthCookies(res)`, `readAuthCookie(cookieHeader)` (used by `authenticateUser` and `socket.js`), `readRefreshCookie(cookieHeader)`
+- `utils/sessions.js` - `createSession(userId)`, `refreshSession(token)`, `endSession(token)`: the only code that touches `Session`
 - `utils/assets.js` - `asset(url)` for views and `fileVersion(path)`: the first 12 hex characters of the content's SHA-256, re-read only when the file's time or size changes
 - `middleware/validate.js` - `validate({ params, query, body })`: checks the request against zod schemas, puts the parsed values in `req.valid`, or answers 400 with `{ success, message, errors: [{ field, message }] }` (`message` is the first error)
 - `schemas/` - zod schemas for request input; `common.js` has `objectId(message)`, `productId` and `text(label)`
@@ -101,6 +105,7 @@ A reachable MongoDB is required; the server exits if the connection fails.
 | Method | Path | Auth |
 |--------|------|------|
 | POST | `/api/auth/register`, `/api/auth/login`, `/api/auth/logout` | none |
+| POST | `/api/auth/refresh` | `refresh_token` cookie |
 | GET | `/api/users/profile` | user |
 | GET | `/api/users/admin` | admin |
 | GET | `/api/products`, `/api/products/:id` | none |
@@ -114,7 +119,9 @@ Pages: `/products`, `/cart`, `/login`, `/register`. `/` redirects to `/products`
 ## Auth
 
 - The user ID is stored in the JWT `sub` claim, signed and verified with HS256.
-- Login puts the token in the `access_token` cookie (`httpOnly`, `SameSite=Strict`, `Secure` in production, expires with the token), never in the response body. `utils/authCookie.js` is the only place that knows its name and attributes. `POST /api/auth/logout` deletes it; the token itself stays valid until it expires.
+- Login puts the token in the `access_token` cookie (`httpOnly`, `SameSite=Strict`, `Secure` in production, expires with the token), never in the response body. `utils/authCookie.js` is the only place that knows the cookies' names and attributes.
+- Login also creates a `Session` and sets the `refresh_token` cookie (`Path=/api/auth`, 7 days from login, never extended). The token is `<session id>.<secret>`; the database holds only the secret's SHA-256. `POST /api/auth/refresh` replaces it in one `findOneAndUpdate`, so it works once. The previous token within 10 s (another tab) gets an access token but no refresh token; any other wrong secret for a real session means a copy exists, and the session is deleted.
+- `POST /api/auth/logout` deletes the session and both cookies; the access token itself stays valid until it expires.
 - Other clients send `Authorization: Bearer <token>`, or `auth: { token }` for sockets. That wins over the cookie: if the header is present, the cookie is ignored. Sockets join the room `user:<id>`.
 
 ## Real-time updates
@@ -123,8 +130,9 @@ Pages: `/products`, `/cart`, `/login`, `/register`. `/` redirects to `/products`
 - `cart-live.js` updates the nav badge `#cart-count` and re-dispatches the summary as a `window` `cart:updated` event; `cart.js` listens and calls `renderCart`. Page scripts load before the footer, so their listeners exist first.
 - Browser scripts are classic scripts sharing one global scope, so keep new shared scripts inside an IIFE.
 - The browser keeps only `user` in `localStorage`, a hint for what to show; scripts can't see the token. Never put a token in `localStorage`, a response body or a page.
-- `public/js/session.js` is loaded by the header right after the nav, before page scripts. It shows `[data-auth="user"]` or `[data-auth="guest"]` nav items (with the name in `#nav-user-name`), and exposes `window.Session`: `start(user)`, `clear()`, `isLoggedIn()` and `handleUnauthorized()`.
-- Page scripts call `window.Session.handleUnauthorized()` on any 401, and `cart-live.js` calls it when the socket rejects the token. It clears the session and redirects to `/login?expired=1` (not on `/login` or `/register`), where `auth.js` shows "Your session has expired".
+- `public/js/session.js` is loaded by the header right after the nav, before page scripts. It shows `[data-auth="user"]` or `[data-auth="guest"]` nav items (with the name in `#nav-user-name`), and exposes `window.Session`: `start(user)`, `clear()`, `isLoggedIn()`, `fetch(url, options)`, `refresh()` and `handleUnauthorized()`.
+- Page scripts use `window.Session.fetch` for every request that needs a login, never plain `fetch`: on a 401 it refreshes (one shared request per page) and repeats the request once. Only a 401 from `/refresh` means logged out; other failures throw. `cart-live.js` does the same when the socket rejects the token.
+- On a 401 that remains, they call `window.Session.handleUnauthorized()`. It clears the session and redirects to `/login?expired=1` (not on `/login` or `/register`), where `auth.js` shows "Your session has expired".
 - `User.password` has `select: false`; use `.select("+password")` only to verify credentials.
 - New users get the `customer` role. No route creates an admin.
 

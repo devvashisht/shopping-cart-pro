@@ -21,14 +21,36 @@
         window.dispatchEvent(new CustomEvent("cart:updated", { detail: cart }));
     });
 
+    // Stops a loop if the server refuses even a new token
+    let justRefreshed = false;
+
+    socket.on("connect", () => {
+        justRefreshed = false;
+    });
+
+    // Socket.IO doesn't retry after a refusal, so reconnecting is up to us
+    async function renewAndReconnect() {
+        try {
+            if (justRefreshed || !(await window.Session.refresh())) {
+                window.Session.handleUnauthorized();
+                return;
+            }
+
+            justRefreshed = true;
+            socket.connect();
+        } catch {
+            // The server can't renew the login right now
+            setTimeout(renewAndReconnect, 5000);
+        }
+    }
+
     socket.on("connect_error", (error) => {
         // The server rejected the token (see socket.js): same as an HTTP 401
         if (
             error.message === "Invalid or expired token" ||
             error.message === "Authentication token missing"
         ) {
-            socket.disconnect();
-            window.Session.handleUnauthorized();
+            renewAndReconnect();
             return;
         }
 

@@ -22,7 +22,7 @@ describe("parseEnv", () => {
             rateLimit: { apiMax: 300, authMax: 10 },
             shutdownTimeoutMs: 8000,
             mongoUri: "mongodb://127.0.0.1:27017/shop",
-            jwt: { secret: "dev-secret", expiresIn: "1h" }
+            jwt: { secret: "dev-secret", expiresIn: "15m" }
         });
     });
 

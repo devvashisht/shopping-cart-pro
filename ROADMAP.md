@@ -48,7 +48,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 
 ## Phase 2: Security in depth (weeks 3–4)
 
-- [ ] Short-lived access token + rotating refresh token in an `httpOnly` `Secure` `SameSite` cookie (fixes #6)
+- [x] Short-lived access token + rotating refresh token in an `httpOnly` `Secure` `SameSite` cookie (fixes #6)
 - [x] CSRF protection once cookies are used
 - [ ] Server-side sessions in MongoDB, revocable at once; real logout (fixes #7)
 - [ ] Email verification, password reset with one-time tokens, lockout after failed logins (per account, fixes #13)

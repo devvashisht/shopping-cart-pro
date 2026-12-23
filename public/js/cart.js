@@ -30,9 +30,9 @@ async function loadCart() {
 
     try {
         // The browser adds the login cookie to every request to this server
-        const response = await fetch("/api/cart");
+        const response = await window.Session.fetch("/api/cart");
 
-        // The login expired or was refused: go to login
+        // The login is over and couldn't be renewed: go to login
         if (response.status === 401) {
             window.Session.handleUnauthorized();
             return;
@@ -203,7 +203,7 @@ cartItemsContainer.addEventListener("click", async (event) => {
         let response;
 
         if (action === "increase" || action === "decrease") {
-            response = await fetch(`/api/cart/items/${productId}`, {
+            response = await window.Session.fetch(`/api/cart/items/${productId}`, {
                 method: "PATCH",
 
                 headers: {
@@ -213,7 +213,7 @@ cartItemsContainer.addEventListener("click", async (event) => {
                 body: JSON.stringify({ action })
             });
         } else if (action === "remove") {
-            response = await fetch(`/api/cart/items/${productId}`, {
+            response = await window.Session.fetch(`/api/cart/items/${productId}`, {
                 method: "DELETE"
             });
         }

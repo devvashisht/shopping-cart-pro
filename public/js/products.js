@@ -16,7 +16,7 @@ addButtons.forEach((button) => {
             button.disabled = true;
             button.textContent = "Adding...";
 
-            const response = await fetch("/api/cart/add", {
+            const response = await window.Session.fetch("/api/cart/add", {
                 method: "POST",
 
                 headers: {
@@ -29,7 +29,7 @@ addButtons.forEach((button) => {
                 })
             });
 
-            // The login expired or was refused: go to login
+            // The login is over and couldn't be renewed: go to login
             if (response.status === 401) {
                 window.Session.handleUnauthorized();
                 return;
