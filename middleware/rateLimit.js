@@ -4,6 +4,8 @@
 //   server (scrapers, runaway scripts).
 // - Auth limiter: /api/auth. Counts failed attempts only, so it stops
 //   password guessing without ever blocking a user who logs in correctly.
+//   Refreshes are left out: their tokens can't be guessed, and one person's
+//   wrong passwords must not log out everyone behind the same IP.
 //
 // Counts are kept in this process's memory: they reset on restart and
 // aren't shared between servers. Phase 5 moves them to Redis.
@@ -42,6 +44,8 @@ function createAuthLimiter({ limit = config.rateLimit.authMax } = {}) {
         name: "auth",
         limit,
         message: "Too many attempts. Please try again later.",
+        // The path below /api/auth, where this is mounted
+        skip: (req) => req.path === "/refresh",
         // A response below 400 (a successful login or registration) is
         // un-counted once it's sent
         skipSuccessfulRequests: true

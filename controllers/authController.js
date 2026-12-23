@@ -4,7 +4,21 @@ const User = require("../models/User");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const config = require("../config");
-const { setAuthCookie, clearAuthCookie } = require("../utils/authCookie");
+const { createSession, refreshSession, endSession } = require("../utils/sessions");
+const {
+    setAuthCookie,
+    setRefreshCookie,
+    clearAuthCookies,
+    readRefreshCookie
+} = require("../utils/authCookie");
+
+function signAccessToken(userId) {
+    return jwt.sign({}, config.jwt.secret, {
+        subject: userId.toString(),
+        expiresIn: config.jwt.expiresIn,
+        algorithm: "HS256"
+    });
+}
 
 // REGISTER USER
 async function registerUser(req, res, next) {
@@ -80,15 +94,11 @@ async function loginUser(req, res, next) {
             });
         }
 
-        // Generate JWT
-        const token = jwt.sign({}, config.jwt.secret, {
-            subject: user._id.toString(),
-            expiresIn: config.jwt.expiresIn,
-            algorithm: "HS256"
-        });
+        const session = await createSession(user._id);
 
-        // In a cookie, not in the body: page scripts must never see it
-        setAuthCookie(res, token);
+        // In cookies, not in the body: page scripts must never see the tokens
+        setAuthCookie(res, signAccessToken(user._id));
+        setRefreshCookie(res, session.refreshToken, session.expiresAt);
 
         res.status(200).json({
             success: true,
@@ -105,20 +115,61 @@ async function loginUser(req, res, next) {
     }
 }
 
-// Deletes the browser's cookie; a script can't, because it is httpOnly.
-// Needs no login: an expired session must be able to log out too. The token
-// itself stays valid until it expires, so a stolen copy still works.
-function logoutUser(req, res) {
-    clearAuthCookie(res);
+// Swaps the refresh token for a new pair. Pages call this by themselves when
+// the access token has expired (public/js/session.js).
+async function refreshLogin(req, res, next) {
+    try {
+        const session = await refreshSession(readRefreshCookie(req.headers.cookie));
+        const user = session && (await User.exists({ _id: session.userId }));
 
-    res.status(200).json({
-        success: true,
-        message: "Logged out"
-    });
+        if (!user) {
+            // A deleted user's session has no use any more
+            await endSession(session?.refreshToken);
+            clearAuthCookies(res);
+
+            return res.status(401).json({
+                success: false,
+                message: "Your session has ended. Please log in again."
+            });
+        }
+
+        setAuthCookie(res, signAccessToken(user._id));
+
+        // Missing when another tab refreshed at the same moment: that tab's
+        // answer sets the cookie
+        if (session.refreshToken) {
+            setRefreshCookie(res, session.refreshToken, session.expiresAt);
+        }
+
+        res.status(200).json({
+            success: true,
+            message: "Login renewed"
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
+// Ends the session and deletes the cookies; a script can't delete them,
+// because they are httpOnly. Needs no login: an expired session must be able
+// to log out too. A copied access token still works until it expires.
+async function logoutUser(req, res, next) {
+    try {
+        await endSession(readRefreshCookie(req.headers.cookie));
+        clearAuthCookies(res);
+
+        res.status(200).json({
+            success: true,
+            message: "Logged out"
+        });
+    } catch (error) {
+        next(error);
+    }
 }
 
 module.exports = {
     registerUser,
     loginUser,
+    refreshLogin,
     logoutUser
 };

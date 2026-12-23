@@ -174,7 +174,8 @@ async function run() {
         );
         step("Removed item; cart is empty in both tabs");
 
-        // 8. A token the server rejects (bad signature, not yet expired)
+        // 8. A token the server rejects (bad signature, not yet expired),
+        //    with no refresh token to replace it (e2e/session.js covers that),
         //    must clear the session and send the user to login
         await liveCartPage.close();
         const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -186,6 +187,7 @@ async function run() {
             }),
             "invalid-signature"
         ].join(".");
+        await context.clearCookies({ name: "refresh_token" });
         await context.addCookies([{ ...cookie, value: forged }]);
         await page.goto(`${BASE_URL}/cart`);
         await page.waitForURL("**/login?expired=1");

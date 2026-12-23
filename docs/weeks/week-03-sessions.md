@@ -93,6 +93,20 @@ The week 2 note says the critical ones are in `mongodb`/`mongoose`. They are in 
   - Behind a proxy that rewrites `Host`, every change is refused until `TRUST_PROXY` or `CORS_ORIGINS` is set. This matters for Nginx in phase 5.
   - A plain HTML form on our own pages would be refused (checked in Chrome). Ours send with `fetch`.
 
+### 4. Short access token, rotating refresh token
+
+- The access token lasts 15 minutes instead of an hour. `POST /api/auth/refresh` swaps the refresh token for a new pair, and pages do that by themselves, so a user stays logged in for 7 days after typing the password. A refresh doesn't extend that.
+- `models/Session.js` holds one document per login, with only the hash of its refresh token. MongoDB deletes it when it expires.
+- Each refresh token works once. If a used one comes back, the session ends for both holders, with a warning in the log.
+- Grace period: the previous token still gets an access token for 10 seconds, because two tabs can send the same one at once. It gets no new refresh token.
+- In the browser, `Session.fetch` refreshes after a 401 and repeats the request. The socket does the same and reconnects.
+- Refreshes don't count as login attempts. Otherwise a colleague's wrong passwords on the same network would log everyone out.
+- **Moved up from step 5:** logout already deletes the session. Otherwise a copied refresh token would have survived logout for up to 7 days. Cancelling the access token at once, and "log out on all devices", stay in step 5.
+- Tests: `tests/refreshToken.test.js` (19) and one more for the rate limit; 21 tests failed on the old code, counting the changed default. `e2e/session.js` checks renewal in Chrome and is part of `npm run test:e2e`. 338 tests in all.
+- **Limits:**
+  - If the network drops the answer to a refresh, the browser keeps a used token, and the next renewal logs the user out.
+  - Theft is noticed only when both the thief and the user use the token.
+
 ## What I learned
 
 - **Read where a finding is, not only how severe it is.** All 3 critical ones were in a test tool. `npm audit --omit=dev` shows what the running app is exposed to.
@@ -109,5 +123,10 @@ The week 2 note says the critical ones are in `mongodb`/`mongoose`. They are in 
 - **CORS doesn't stop requests.** It stops other sites from reading answers. A form needs no permission to be sent.
 - **Two safe settings can collide.** `Referrer-Policy: no-referrer` turns the `Origin` of a plain form into `null`.
 - **Try the attack first.** It shows whether there is a hole, and later whether it is closed.
+
+- **Two tokens solve what one can't.** A short life limits theft, a long life is comfortable. Splitting the jobs gives both.
+- **Normal use can look like an attack.** Two tabs and a thief send the same bytes; only the timing differs.
+- **A request can die with its page.** Leaving the page during a slow refresh lost the new cookie; with `keepalive: true` it was stored (measured in Chrome).
+- **"Can't check" isn't "not allowed".** A 503 from the server must not log anyone out. Only a 401 does.
 
 ## Open questions
