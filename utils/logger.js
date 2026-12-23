@@ -1,4 +1,3 @@
-
 // The app's one logger. pino writes one JSON object per line: easy for log
 // tools (Loki, ELK, CloudWatch) to search by field, e.g. every line with a
 // given reqId or userId. In development the lines are pretty-printed.

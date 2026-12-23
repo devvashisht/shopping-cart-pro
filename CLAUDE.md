@@ -10,6 +10,7 @@ A learning project: the shopping cart from `c:\project\nodejsBasic\shopping-cart
 - `docs/weeks/week-NN-<topic>.md` holds each week's goal, changes and what was learned. Read the latest one to see where things stand, and update it as work progresses.
 - Branches: a week branch (`week-NN-<topic>`) and **one branch per step** (`week-NN/step-NN-<slug>`, started from the week branch). Commit each step on its own branch, tag its tip `week-NN-step-NN`, merge it into the week branch with `--no-ff`, and push the step branch, the week branch and the tag. Never delete step branches: they show what each step changed. At the end of the week, merge the week branch to `main` when tests pass, tag `week-NN`, and push; tag `phase-N` at the end of each phase.
 - The user is learning: explain the why behind each change, prefer small steps they can run and observe, and add a test for each fix.
+- **Show the changes before every commit or push.** In the message itself, not only in tool output, list every changed file with one line on why it changed, and show the changed content: the diff of an existing file, the full content of a new one (for docs, lockfiles and explainer pages, a summary and a link are enough). Then stop and wait for the user's approval. "Commit" said before the changes were shown isn't that approval, and anything changed after approval is shown again.
 - Every finished step gets an explainer page, without being asked: when committing a step, use the `step-explainer` skill (`.claude/skills/step-explainer/SKILL.md`). It writes `docs/steps/week-NN/step-NN-<slug>.html` (what was expected and what was delivered, what changed, how it works, why it's useful, proof), publishes it as an artifact, adds a row to `docs/steps/README.md`, and commits it on the step branch with the step's code, then tags, merges and pushes as above.
 
 ## Commands
@@ -23,11 +24,16 @@ npm test              # Jest + Supertest API tests on an in-memory MongoDB
 npm run test:e2e      # both browser tests below; needs the server running
 npm run test:e2e:flow         # e2e/cart-flow.js only
 npm run test:e2e:concurrency  # e2e/cart-concurrency.js only
+npm run lint          # ESLint: likely bugs (undefined names, unused vars, ==)
+npm run format        # Prettier: rewrite files in the house style
+npm run format:check  # Prettier: list files that aren't formatted (no changes)
 ```
 
-Run these from this folder, since `dotenv` loads `.env` from the current working directory. There is no linter.
+Run these from this folder, since `dotenv` loads `.env` from the current working directory. Run `npm run lint` and `npm run format:check` before committing; both must pass.
 
-`npm test` never reads `.env`. `tests/globalSetup.js` starts one mongodb-memory-server for the run; each test file gets its own database through `tests/helpers/db.js` and is cleared after every test. `tests/setupEnv.js` sets a test `JWT_SECRET`, a placeholder `MONGO_URI` (never connected to), `CORS_ORIGINS=http://allowed.example` and very high rate limits (every Supertest request comes from 127.0.0.1); `tests/rateLimit.test.js` builds its own limiters with small limits. `tests/helpers/factory.js` creates users (with tokens signed like `loginUser`) and products directly in the database. Jest only looks in `tests/`, so `e2e/` is not picked up.
+`eslint.config.js` (flat config) gives Node globals to server code, browser globals plus `io` to `public/js/` (classic scripts), and Jest globals to `tests/`; `no-console` is an error except in `server.js`, `seedProduct.js`, `e2e/`, `demo/` and Jest's global setup. `eslint-config-prettier` turns off ESLint's style rules, so the two never disagree. `.prettierrc.json`: 4 spaces (2 in JSON), double quotes, semicolons, no trailing commas, 100 columns, `endOfLine: auto` (Windows checkouts are CRLF). `.prettierignore` skips `docs/`, Markdown and `views/` (Prettier can't parse EJS). Formatting-only commits go in `.git-blame-ignore-revs`.
+
+`npm test` never reads `.env`. `tests/globalSetup.js` starts one mongodb-memory-server for the run; each test file gets its own database through `tests/helpers/db.js` and is cleared after every test. `tests/setupEnv.js` sets a test `JWT_SECRET`, a placeholder `MONGO_URI` (never connected to), `CORS_ORIGINS=http://allowed.example` and very high rate limits (every Supertest request comes from 127.0.0.1); `tests/rateLimit.test.js` builds its own limiters with small limits. `tests/helpers/factory.js` creates users (with tokens signed like `loginUser`) and products directly in the database. `tests/socket.test.js` runs `app` and `initSocket` on a real server with `socket.io-client`; to prove an event did *not* arrive, trigger a later one and check it comes first, never sleep. Jest only looks in `tests/`, so `e2e/` is not picked up.
 
 The test helper passes `runtimeAdapters: { os }` to `mongoose.connect`. Without it, the MongoDB driver's dynamic `import("os")` fails under Jest and the handshake is rejected with "Missing required sub-document 'driver'". Keep it when changing the connection code.
 
@@ -73,6 +79,11 @@ A reachable MongoDB is required; the server exits if the connection fails.
 - `middleware/requestLogger.js` - pino-http, mounted first: request ID (`X-Request-Id`, reused if safe), one log line per request, `req.log`
 - `middleware/security.js` - `helmet` (strict CSP; HSTS and `upgrade-insecure-requests` only in production) and `cors` (only `CORS_ORIGINS`), mounted right after the request logger
 - `middleware/rateLimit.js` - `createApiLimiter` (all `/api` except `/api/health`) and `createAuthLimiter` (`/api/auth`, failed requests only); 429 with `{ success, message }`, `Retry-After` and `RateLimit` headers. Mounted before the body parsers. In-memory store
+- `middleware/caching.js` - `Cache-Control`: `revalidate` (`no-cache`, the default for pages and errors), `neverStore` (`no-store`, all `/api`), and `staticFiles` (`express.static`; one year `immutable` only when `?v=` matches the file's current hash, otherwise `no-cache`). `compression()` is mounted just before them in `app.js`
+- `utils/assets.js` - `asset(url)` for views and `fileVersion(path)`: the first 12 hex characters of the content's SHA-256, re-read only when the file's time or size changes
+- `middleware/validate.js` - `validate({ params, query, body })`: checks the request against zod schemas, puts the parsed values in `req.valid`, or answers 400 with `{ success, message, errors: [{ field, message }] }` (`message` is the first error)
+- `schemas/` - zod schemas for request input; `common.js` has `objectId(message)`, `productId` and `text(label)`
+- `middleware/errorHandler.js` - mounted last: unreadable requests (malformed JSON, too large, bad URL encoding) get their own 4xx, everything else a 500
 - `utils/origin.js` - `isOriginAllowed(origin, { host, allowlist })`: same origin, an allowlisted origin, or no `Origin` header; used by Socket.IO's `allowRequest`
 - `utils/cartSummary.js` - `getCartSummary(userId)`: the cart shape every cart endpoint and socket event uses
 - `middleware/authMiddleware.js` - `authenticateUser`, `authorizeRoles(...roles)`
@@ -114,13 +125,16 @@ Pages: `/products`, `/cart`, `/login`, `/register`. `/` redirects to `/products`
 ## Conventions
 
 - Controllers are `async (req, res, next)`, return `{ success, message?, data? }` (auth returns `user` and `token`), and pass unexpected errors to `next(error)`.
-- Validate input and ObjectIds before querying.
-- Read the body as `req.body || {}`: Express 5 leaves `req.body` undefined when no JSON body is sent, and destructuring it directly returns 500 instead of 400.
+- Every route that takes input has a schema in `schemas/` and `validate(...)` before its controller (after `authenticateUser`, so a missing token is a 401 first). Controllers read only `req.valid.params`/`.query`/`.body`, never `req.body`, `req.params` or `req.query`. Checks that need the database (stock, not found) stay in the controller. The schema is also what stops operator injection: a JSON body can carry `{ "$ne": null }` or `{ "$regex": "." }`, which MongoDB reads as operators (NoSQL operator injection). `tests/nosqlInjection.test.js` covers every route; add cases for new ones.
+- For a lookup built from user input, wrap the filter in `mongoose.sanitizeFilter(...)` as a backstop (login and register do). Never set it globally: it also wraps the cart's own `$elemMatch`/`$lte`/`$ne` filters, and every add to cart fails. Form bodies are parsed with `extended: false`, so `a[$ne]=1` stays a flat key.
+- Password rules (8 characters, 72 bytes) belong in `registerBody` only. `loginBody` checks presence, so a rule change never locks out existing users.
+- Express 5 leaves `req.body` undefined when no body is sent (`validate` treats it as `{}`), and `req.query` is a read-only getter, which is why results go in `req.valid`.
 - Build dynamic DOM with `textContent` and `createElement`; use `<%= %>` in views.
 - The CSP allows scripts, styles, `fetch` and sockets from this server only (images also from any `https:` URL). No inline `<script>`, `<style>`, `style="…"` or `onclick=`: put code in `public/js/` and styles in `public/css/style.css`. A new external host must be added to `middleware/security.js`.
-- Log with `req.log` inside a request (it carries the request ID), `logger` from `utils/logger.js` elsewhere, and pass errors as `{ err }`. No `console.*` in app code (only `seedProduct.js` and the config error in `server.js`, which runs before the logger exists).
+- In views, link to files in `public/` with `<%= asset('/js/x.js') %>`, never a bare path: a bare path works but is revalidated on every page view. `asset` throws if the file doesn't exist.
+- Log with `req.log` inside a request (it carries the request ID), `logger` from `utils/logger.js` elsewhere, and pass errors as `{ err }`, except errors from body-parser: they carry the raw request body (`err.body`), passwords included, so `errorHandler` logs only their status and type. No `console.*` in app code (only `seedProduct.js` and the config error in `server.js`, which runs before the logger exists).
 - Prices are in INR.
-- 4-space indentation, double quotes, semicolons.
+- Prettier owns the layout (4-space indentation, double quotes, semicolons); don't format by hand, run `npm run format`.
 - Without `server.js`, `req.app.get("io")` is unset; controllers skip the emit in that case, so `app.js` works on its own.
 
 ## Gotchas
@@ -130,6 +144,7 @@ Pages: `/products`, `/cart`, `/login`, `/register`. `/` redirects to `/products`
 - `getCartSummary` reads with `.lean()` and removes deleted products with `$pull`, never by saving the array.
 - Stock is checked when adding or increasing, but never reserved or decremented.
 - `getCartSummary` removes items whose product was deleted. Reseeding changes product IDs, so it empties existing carts this way.
+- Socket.IO serves `/socket.io/socket.io.js` itself, before Express: `compression` and `middleware/caching.js` don't apply to it (it compresses its own client and sends `max-age=0` with an ETag).
 - Browsers don't apply CORS to WebSockets, so Socket.IO checks `Origin` itself in `allowRequest`. Clients with no `Origin` (Node, tests) are allowed and still need a JWT.
 - `server.close()` alone waits up to Node's 5 s `keepAliveTimeout` for a keep-alive connection that was busy when it was called; the 100 ms idle sweep in `utils/shutdown.js` avoids that, and `tests/shutdown.test.js` checks it.
 - Windows can't send a real `SIGTERM` to another process (`kill` terminates it at once), and nodemon on Windows kills rather than signals. Ctrl+C in the terminal sends a real `SIGINT`. To script it, call `process.emit("SIGTERM")` inside the process; a `-r` preload also runs in pino-pretty's worker thread, so guard it with `isMainThread`.

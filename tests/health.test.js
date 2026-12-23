@@ -1,4 +1,3 @@
-
 // /health/live and /health/ready. The tests run in order: the first ones
 // run before this file connects to the database, so readiness sees a real
 // "disconnected" state rather than a mocked one.

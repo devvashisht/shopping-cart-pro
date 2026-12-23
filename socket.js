@@ -1,4 +1,3 @@
-
 // Socket.IO setup: JWT handshake, one private room per user, and the
 // initial "cart:updated" event. Cart controllers emit later updates
 // through the instance stored with app.set("io", io).

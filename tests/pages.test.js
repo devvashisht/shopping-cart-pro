@@ -1,4 +1,3 @@
-
 const request = require("supertest");
 
 const app = require("../app");
@@ -10,7 +9,6 @@ afterEach(clearTestDB);
 afterAll(disconnectTestDB);
 
 describe("page routes", () => {
-
     test("/ redirects to /products", async () => {
         const res = await request(app).get("/");
 
@@ -61,7 +59,7 @@ describe("page routes", () => {
     test("every page loads session.js and has both guest and user nav links", async () => {
         const res = await request(app).get("/cart");
 
-        expect(res.text).toContain('<script src="/js/session.js"></script>');
+        expect(res.text).toMatch(/<script src="\/js\/session\.js\?v=[0-9a-f]{12}"><\/script>/);
         expect(res.text).toContain('data-auth="guest"');
         expect(res.text).toContain('id="nav-user-name"');
         expect(res.text).toContain('id="cart-count"');

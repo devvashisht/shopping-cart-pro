@@ -1,4 +1,3 @@
-
 // Validates environment variables once, at startup, and turns them into a
 // typed, frozen config object. A bad value stops the app at boot with a
 // list of every problem, instead of failing later at the first request.
@@ -26,14 +25,21 @@ const schema = z
         PORT: z.coerce.number().int().min(1).max(65535).default(3000),
 
         // No default here: it depends on NODE_ENV (see parseEnv)
-        LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).optional(),
+        LOG_LEVEL: z
+            .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
+            .optional(),
 
         // Other sites allowed to call the API and open sockets, comma-separated.
         // Empty by default: the app's own pages are same-origin and need none.
         CORS_ORIGINS: z
             .string()
             .default("")
-            .transform((value) => value.split(",").map((origin) => origin.trim()).filter(Boolean))
+            .transform((value) =>
+                value
+                    .split(",")
+                    .map((origin) => origin.trim())
+                    .filter(Boolean)
+            )
             .refine(
                 (origins) => origins.every(isOrigin),
                 "must be comma-separated origins like https://shop.example.com (no path, no trailing slash, no *)"

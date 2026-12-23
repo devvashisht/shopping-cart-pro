@@ -6,6 +6,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 ## How we work
 
 - One branch per week: `week-NN-<topic>` (e.g. `week-01-production-basics`), created from `main`.
+- One branch per step inside it: `week-NN/step-NN-<slug>`, merged into the week branch with `--no-ff`, tagged `week-NN-step-NN`, pushed and kept. Each step has an explainer page in `docs/steps/` (see `docs/steps/README.md`).
 - Each week gets a notes file: `docs/weeks/week-NN-<topic>.md` with goal, what changed, what was learned, open questions.
 - At the end of the week: tests pass, merge into `main`, tag `week-NN`.
 - At the end of each phase, tag `phase-N` so any stage can be checked out later (`git checkout phase-3`).
@@ -38,12 +39,12 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 - [x] Security headers with `helmet`, including CSP
 - [x] Restrict CORS for Express and Socket.IO (fixes #9)
 - [x] Rate limiting with `express-rate-limit`, strict on `/api/auth/*` (fixes #8)
-- [ ] Schema validation per route (`zod` / `joi`), NoSQL operator injection
+- [x] Schema validation per route (`zod` / `joi`), NoSQL operator injection
 - [x] Atomic cart updates with `findOneAndUpdate` / `$inc` / upsert (fixes #2, #3) + a concurrency test
 - [x] Graceful shutdown on `SIGTERM` (fixes #11)
 - [x] `/health/live` vs `/health/ready`
-- [ ] `compression`, `Cache-Control` for static files
-- [ ] ESLint + Prettier (TypeScript later, optional)
+- [x] `compression`, `Cache-Control` for static files
+- [x] ESLint + Prettier (TypeScript later, optional)
 
 ## Phase 2: Security in depth (weeks 3–4)
 
@@ -130,7 +131,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 - [x] Unit + integration (Jest + Supertest, in-memory MongoDB)
 - [x] E2E (Playwright, live cart across tabs)
 - [x] Concurrency tests (50 parallel add-to-cart, assert stock and quantity)
-- [ ] Socket tests with `socket.io-client` in Jest
+- [x] Socket tests with `socket.io-client` in Jest
 - [ ] Load tests in CI
 - [ ] Contract tests between services (phase 9)
 - [ ] Security scan (OWASP ZAP)

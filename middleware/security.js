@@ -1,4 +1,3 @@
-
 // Security headers (helmet) and CORS for every HTTP response.
 
 const helmet = require("helmet");

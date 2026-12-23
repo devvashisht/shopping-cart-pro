@@ -9,7 +9,10 @@
     "test": "jest --runInBand",
     "test:e2e": "node e2e/cart-flow.js && node e2e/cart-concurrency.js",
     "test:e2e:flow": "node e2e/cart-flow.js",
-    "test:e2e:concurrency": "node e2e/cart-concurrency.js"
+    "test:e2e:concurrency": "node e2e/cart-concurrency.js",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "jest": {
     "testEnvironment": "node",
@@ -28,6 +31,7 @@
   "license": "ISC",
   "dependencies": {
     "bcrypt": "^6.0.0",
+    "compression": "^1.8.2",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "ejs": "^7.0.2",
@@ -44,11 +48,16 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "globals": "^17.15.1",
     "jest": "^30.5.2",
     "mongodb-memory-server": "^11.4.0",
     "nodemon": "^3.1.14",
     "pino-pretty": "^13.2.0",
     "playwright-core": "^1.65.1",
+    "prettier": "^3.10.3",
     "supertest": "^7.3.2"
   }
 }

@@ -33,6 +33,7 @@ Every step is built on its own branch, so the user can see exactly what one step
 1. **Starting a step:** from an up-to-date week branch, run `git switch -c week-NN/step-NN-<slug>`. Do all the step's work there.
 2. **Finishing it:** when the code and tests are done and pass and the user has asked to commit:
    - Write the page, publish it as an artifact (see Publish below), and add its index row with the artifact link.
+   - **Show the changes and wait.** In the message itself, list every changed file with one line on why, and show the changed content: diffs of existing files, full content of new ones (a summary and a link for docs, lockfiles and the page). Say what will be committed, tagged, merged and pushed, and stop until the user approves. A "commit" said before they saw the changes doesn't count. If a file changes after approval, show that change again.
    - Commit everything on the step branch. The message names the step, in the usual style plus the attribution line.
 3. **Landing it:**
    - Run `git tag week-NN-step-NN` on the step branch's tip.
@@ -89,6 +90,7 @@ Put the artifact link in the index row, then amend nothing: if the link is added
 
 ## Never
 
+- Commit or push changes the user hasn't been shown and approved.
 - Put `.env` values, tokens or real user data in the page.
 - Edit `c:\project\nodejsBasic`.
 - Claim a test failed on the old code unless it was run against the old code.

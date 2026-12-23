@@ -1,4 +1,3 @@
-
 // Graceful shutdown. A deploy, `docker stop` or Kubernetes sends SIGTERM;
 // Ctrl+C sends SIGINT. Exiting at once would cut off requests mid-way (a
 // half-done add to cart, a browser left with a network error). Instead:

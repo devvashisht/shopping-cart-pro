@@ -1,4 +1,3 @@
-
 // Request IDs and log redaction. The app's logger is silent under test, so
 // redaction is checked on a logger that writes into an array instead.
 
@@ -39,7 +38,7 @@ describe("resolveRequestId", () => {
     test.each([
         ["too long", "a".repeat(65)],
         ["spaces", "hello world"],
-        ["log injection", "abc\n{\"level\":60}"],
+        ["log injection", 'abc\n{"level":60}'],
         ["empty", ""]
     ])("replaces an incoming ID with %s", (_, incoming) => {
         expect(resolveRequestId(incoming)).toMatch(UUID);
@@ -52,7 +51,10 @@ describe("resolveRequestId", () => {
 
 function captureLogger() {
     const lines = [];
-    const logger = createLogger({ level: "info" }, { write: (line) => lines.push(JSON.parse(line)) });
+    const logger = createLogger(
+        { level: "info" },
+        { write: (line) => lines.push(JSON.parse(line)) }
+    );
     return { logger, lines };
 }
 
