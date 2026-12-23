@@ -54,6 +54,29 @@ The week 2 note says the critical ones are in `mongodb`/`mongoose`. They are in 
 
 ## What changed
 
+### 1. Package updates
+
+- `npm audit`: 25 findings → 19. For the running app (`npm audit --omit=dev`): 4 → **0**.
+
+| Package | Before | After | Used by |
+|---------|--------|-------|---------|
+| `mongoose` | 9.12.3 | 9.13.6 | app |
+| `mongodb` under `mongoose` | 7.8.0 | 7.9.1 | app |
+| `mongodb-memory-server` | 11.4.0 | 12.1.0 | tests |
+| `mongodb` under `mongodb-memory-server` | 7.5.0 | 7.10.1 | tests |
+| `ws` under `socket.io-client` | 8.21.3 | 8.23.1 | tests |
+
+- `socket.io-client` moved to the development packages: only the tests use it. `ws` was removed from `package.json`: no file requires it, and Socket.IO brings its own copy.
+- The 19 left are moderate, all from `glob` and `minimatch` under Jest and nodemon. npm's only fix is to downgrade both. They need someone to feed hostile file patterns to our own tools, so they stay until Jest and nodemon update.
+- The tests now run on MongoDB 8.3.16 instead of 8.2.6, the new default of `mongodb-memory-server`.
+- `tests/globalSetup.js` allows 60 seconds for MongoDB to start. The first runs on the new version failed at the 10-second limit. A copy of the file that had never run took 15.7 seconds the first time and 1.4 the second. An attempt to show the old setup failing and the new one passing didn't reproduce the failure.
+- Checked with all 278 tests, both browser tests, and a server started from an install without development packages.
+
 ## What I learned
+
+- **Read where a finding is, not only how severe it is.** All 3 critical ones were in a test tool. `npm audit --omit=dev` shows what the running app is exposed to.
+- **`npm audit fix --force` can downgrade.** It may cross the version ranges in `package.json`, and here npm suggested older versions of Jest and nodemon.
+- **`dependencies` or `devDependencies`?** Ask whether `npm start` needs it. Installing with `--omit=dev` in an empty folder and starting the server proves the answer.
+- **The first run isn't like the others.** A new machine has cold caches and unscanned files, so a time limit that is generous on yours can fail there.
 
 ## Open questions

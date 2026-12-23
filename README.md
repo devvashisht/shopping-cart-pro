@@ -201,7 +201,7 @@ The tab that made the change also renders straight from the HTTP response, so it
 npm test
 ```
 
-These 278 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 100 MB), and later runs take a few seconds.
+These 278 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 880 MB for version 8.3 on Windows), and later runs take a few seconds.
 
 | File | Covers |
 |------|--------|
