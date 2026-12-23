@@ -3,8 +3,6 @@ const totalItemsElement = document.getElementById("total-items");
 const totalPriceElement = document.getElementById("total-price");
 const cartMessage = document.getElementById("cart-message");
 
-const token = localStorage.getItem("token");
-
 // Format Indian currency
 function formatPrice(price) {
     return new Intl.NumberFormat("en-IN", {
@@ -23,7 +21,7 @@ function showMessage(message, type = "success") {
 
 // Fetch cart from backend
 async function loadCart() {
-    if (!token) {
+    if (!window.Session.isLoggedIn()) {
         cartItemsContainer.textContent = "Please login to view your shopping cart.";
 
         document.getElementById("cart-summary").style.display = "none";
@@ -31,14 +29,10 @@ async function loadCart() {
     }
 
     try {
-        const response = await fetch("/api/cart", {
-            method: "GET",
-            headers: {
-                Authorization: `Bearer ${token}`
-            }
-        });
+        // The browser adds the login cookie to every request to this server
+        const response = await fetch("/api/cart");
 
-        // Expired or invalid token: clear it and go to login
+        // The login expired or was refused: go to login
         if (response.status === 401) {
             window.Session.handleUnauthorized();
             return;
@@ -213,19 +207,14 @@ cartItemsContainer.addEventListener("click", async (event) => {
                 method: "PATCH",
 
                 headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${token}`
+                    "Content-Type": "application/json"
                 },
 
                 body: JSON.stringify({ action })
             });
         } else if (action === "remove") {
             response = await fetch(`/api/cart/items/${productId}`, {
-                method: "DELETE",
-
-                headers: {
-                    Authorization: `Bearer ${token}`
-                }
+                method: "DELETE"
             });
         }
 
@@ -253,7 +242,7 @@ cartItemsContainer.addEventListener("click", async (event) => {
 
 // Redraw when the cart changes in another tab or device (sent by cart-live.js)
 window.addEventListener("cart:updated", (event) => {
-    if (token) {
+    if (window.Session.isLoggedIn()) {
         renderCart(event.detail);
     }
 });

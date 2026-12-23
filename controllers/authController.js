@@ -4,6 +4,7 @@ const User = require("../models/User");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const config = require("../config");
+const { setAuthCookie, clearAuthCookie } = require("../utils/authCookie");
 
 // REGISTER USER
 async function registerUser(req, res, next) {
@@ -86,10 +87,12 @@ async function loginUser(req, res, next) {
             algorithm: "HS256"
         });
 
+        // In a cookie, not in the body: page scripts must never see it
+        setAuthCookie(res, token);
+
         res.status(200).json({
             success: true,
             message: "Login successful",
-            token,
             user: {
                 id: user._id,
                 name: user.name,
@@ -102,7 +105,20 @@ async function loginUser(req, res, next) {
     }
 }
 
+// Deletes the browser's cookie; a script can't, because it is httpOnly.
+// Needs no login: an expired session must be able to log out too. The token
+// itself stays valid until it expires, so a stolen copy still works.
+function logoutUser(req, res) {
+    clearAuthCookie(res);
+
+    res.status(200).json({
+        success: true,
+        message: "Logged out"
+    });
+}
+
 module.exports = {
     registerUser,
-    loginUser
+    loginUser,
+    logoutUser
 };

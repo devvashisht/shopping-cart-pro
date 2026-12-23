@@ -99,11 +99,9 @@ if (loginForm) {
                 throw new Error(data.message || "Login failed");
             }
 
-            // Save JWT token
-            localStorage.setItem("token", data.token);
-
-            // Save user information
-            localStorage.setItem("user", JSON.stringify(data.user));
+            // The token is in an httpOnly cookie, set by the response. The
+            // page only remembers who logged in.
+            window.Session.start(data.user);
 
             showAuthMessage("Login successful! Redirecting...", "success");
 

@@ -3,3 +3,5 @@ node_modules/
 .DS_Store
 npm-debug.log
 e2e/failure.png
+# Saved by the curl example in README.md; holds a login token
+cookies.txt

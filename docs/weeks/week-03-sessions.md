@@ -72,11 +72,27 @@ The week 2 note says the critical ones are in `mongodb`/`mongoose`. They are in 
 - `tests/globalSetup.js` allows 60 seconds for MongoDB to start. The first runs on the new version failed at the 10-second limit. A copy of the file that had never run took 15.7 seconds the first time and 1.4 the second. An attempt to show the old setup failing and the new one passing didn't reproduce the failure.
 - Checked with all 278 tests, both browser tests, and a server started from an install without development packages.
 
+### 2. Login token in an `httpOnly` cookie (fixes #6)
+
+- `utils/authCookie.js` sets, deletes and reads the `access_token` cookie: `HttpOnly`, `SameSite=Strict`, `Path=/`, `Secure` in production, and it expires with the token.
+- Login sets the cookie and no longer returns the token. `authenticateUser` and `socket.js` accept the cookie, or a token the client sends itself, which wins.
+- New `POST /api/auth/logout` deletes the cookie. **Moved up from step 5**, because a script can't delete an `httpOnly` cookie and the Logout link would have stopped working. Cancelling the token on the server stays in step 5.
+- Browser scripts handle no token. `session.js` keeps only `user` in `localStorage`, to choose what the nav shows, and deletes a `token` left from before.
+- `cookie` 0.7.2 is now a direct dependency (Express already installed it). Version 2 needs Node 22.
+- Tests: `tests/authCookie.test.js` is new, and the socket tests connect with the cookie as browsers do. Written first; 24 failed on the old code. 298 tests in all.
+- `e2e/cart-flow.js` checks in Chrome that the token is in none of `document.cookie`, `localStorage` or `sessionStorage`, and that logout deletes the cookie.
+- **Limits:** a page on another site listed in `CORS_ORIGINS` can no longer log in to get a token. A logout in one tab reaches other tabs only at their next request.
+
 ## What I learned
 
 - **Read where a finding is, not only how severe it is.** All 3 critical ones were in a test tool. `npm audit --omit=dev` shows what the running app is exposed to.
 - **`npm audit fix --force` can downgrade.** It may cross the version ranges in `package.json`, and here npm suggested older versions of Jest and nodemon.
 - **`dependencies` or `devDependencies`?** Ask whether `npm start` needs it. Installing with `--omit=dev` in an empty folder and starting the server proves the answer.
 - **The first run isn't like the others.** A new machine has cold caches and unscanned files, so a time limit that is generous on yours can fail there.
+
+- **`httpOnly` limits theft, not misuse.** An injected script can still act as the user while the page is open, but it can't take the login away.
+- **Hiding the token from scripts means the page can't check it either.** It keeps a hint for display and lets the server decide.
+- **Moving a secret changes who can delete it.** With the cookie, logout needs the server.
+- **With two ways to log in, decide which one wins.** Falling back from a bad header to the cookie would answer as someone else.
 
 ## Open questions

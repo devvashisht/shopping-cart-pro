@@ -4,17 +4,13 @@
 // Wrapped in a function so its variables don't clash with page scripts.
 (function () {
     const badge = document.getElementById("cart-count");
-    const token = localStorage.getItem("token");
 
-    if (!token || typeof io !== "function") {
+    if (!window.Session.isLoggedIn() || typeof io !== "function") {
         return;
     }
 
-    const socket = io({
-        auth: {
-            token: token
-        }
-    });
+    // The browser sends the login cookie with the connection request
+    const socket = io();
 
     socket.on("cart:updated", (cart) => {
         if (badge) {

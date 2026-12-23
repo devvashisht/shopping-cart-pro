@@ -23,7 +23,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 | 3 | ~~First add, double-clicked: both create a `Cart`, second hits the unique index → 500~~ fixed in week 1 | `addToCart` | 1 |
 | 4 | Stock is checked but never reserved or decremented | cart, future checkout | 3 |
 | 5 | A socket stays connected after its JWT expires (checked only at handshake) | `socket.js` | 2 |
-| 6 | JWT in `localStorage` can be stolen by XSS | `public/js/auth.js` | 2 |
+| 6 | ~~JWT in `localStorage` can be stolen by XSS~~ fixed in week 3 | `public/js/auth.js` | 2 |
 | 7 | Logout doesn't invalidate the token | `public/js/logout.js` | 2 |
 | 8 | ~~No rate limit on login (brute force)~~ fixed in week 1 | `routes/authRoutes.js` | 1 |
 | 9 | ~~Socket.IO CORS allows any origin (`*`)~~ fixed in week 1 | `socket.js` | 1 |

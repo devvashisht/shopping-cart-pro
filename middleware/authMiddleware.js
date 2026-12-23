@@ -2,21 +2,31 @@ const jwt = require("jsonwebtoken");
 
 const config = require("../config");
 const User = require("../models/User");
+const { readAuthCookie } = require("../utils/authCookie");
+
+// Browsers send the cookie; other clients send "Authorization: Bearer <token>".
+// If the header is there, only the header counts: a client that names a user
+// must never act as whoever is in the cookie instead.
+function getToken(req) {
+    const authHeader = req.headers.authorization;
+
+    if (authHeader !== undefined) {
+        return authHeader.startsWith("Bearer ") ? authHeader.split(" ")[1] : undefined;
+    }
+
+    return readAuthCookie(req.headers.cookie);
+}
 
 async function authenticateUser(req, res, next) {
     try {
-        // Get Authorization header
-        const authHeader = req.headers.authorization;
+        const token = getToken(req);
 
-        if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        if (!token) {
             return res.status(401).json({
                 success: false,
                 message: "Authentication token required"
             });
         }
-
-        // Extract token
-        const token = authHeader.split(" ")[1];
 
         // Verify JWT
         const decoded = jwt.verify(token, config.jwt.secret, {
