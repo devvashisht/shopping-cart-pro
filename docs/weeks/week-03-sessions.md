@@ -83,6 +83,16 @@ The week 2 note says the critical ones are in `mongodb`/`mongoose`. They are in 
 - `e2e/cart-flow.js` checks in Chrome that the token is in none of `document.cookie`, `localStorage` or `sessionStorage`, and that logout deletes the cookie.
 - **Limits:** a page on another site listed in `CORS_ORIGINS` can no longer log in to get a token. A logout in one tab reaches other tabs only at their next request.
 
+### 3. CSRF protection
+
+- `middleware/csrf.js` refuses every request that changes something (not GET, HEAD or OPTIONS) when its `Origin` is neither this server nor in `CORS_ORIGINS`: 403, plus a warning in the log. It uses the rule the sockets already had, `utils/origin.js`.
+- It runs for every route, so new ones are covered, and before the rate limits, so another site's page can't use up a visitor's 10 login attempts.
+- **The attack was real.** On step 2's code, a page on another port added a product to a logged-in user's cart in Chrome, although the cookie is `SameSite=Strict`.
+- Tests: `tests/csrf.test.js` (20; 14 failed on the old code) and `e2e/csrf.js`, which runs the attack in Chrome and is part of `npm run test:e2e`. 318 tests in all.
+- **Limits:**
+  - Behind a proxy that rewrites `Host`, every change is refused until `TRUST_PROXY` or `CORS_ORIGINS` is set. This matters for Nginx in phase 5.
+  - A plain HTML form on our own pages would be refused (checked in Chrome). Ours send with `fetch`.
+
 ## What I learned
 
 - **Read where a finding is, not only how severe it is.** All 3 critical ones were in a test tool. `npm audit --omit=dev` shows what the running app is exposed to.
@@ -94,5 +104,10 @@ The week 2 note says the critical ones are in `mongodb`/`mongoose`. They are in 
 - **Hiding the token from scripts means the page can't check it either.** It keeps a hint for display and lets the server decide.
 - **Moving a secret changes who can delete it.** With the cookie, logout needs the server.
 - **With two ways to log in, decide which one wins.** Falling back from a bad header to the cookie would answer as someone else.
+
+- **"Same site" is wider than "same origin".** An origin is scheme, host and port. A site is the scheme and the registered domain, so every subdomain and port belongs to it. `SameSite` cookies protect against other sites only.
+- **CORS doesn't stop requests.** It stops other sites from reading answers. A form needs no permission to be sent.
+- **Two safe settings can collide.** `Referrer-Policy: no-referrer` turns the `Origin` of a plain form into `null`.
+- **Try the attack first.** It shows whether there is a hole, and later whether it is closed.
 
 ## Open questions

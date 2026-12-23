@@ -32,3 +32,4 @@ The pages are written with the `step-explainer` skill in `.claude/skills/`.
 | 2 | 5 | Testing live updates with real sockets | [step-05-socket-tests.html](week-02/step-05-socket-tests.html) | `week-02/step-05-socket-tests` | `week-02-step-05` | | [link](https://claude.ai/artifact/TsuhyX75seFNRrzhz7k995) |
 | 3 | 1 | Package updates | [step-01-package-updates.html](week-03/step-01-package-updates.html) | `week-03/step-01-package-updates` | `week-03-step-01` | | [link](https://claude.ai/artifact/Nosemtoc3uTXDc7gcnFSVs) |
 | 3 | 2 | Login token in an httpOnly cookie | [step-02-httponly-cookie.html](week-03/step-02-httponly-cookie.html) | `week-03/step-02-httponly-cookie` | `week-03-step-02` | #6 | [link](https://claude.ai/artifact/GhryQofo7SgqQ6My1dswk5) |
+| 3 | 3 | CSRF protection | [step-03-csrf.html](week-03/step-03-csrf.html) | `week-03/step-03-csrf` | `week-03-step-03` | | [link](https://claude.ai/artifact/MYgCxZHueQXMyUkfi7dtcr) |

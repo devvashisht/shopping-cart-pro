@@ -16,6 +16,7 @@ const requestLogger = require("./middleware/requestLogger");
 const errorHandler = require("./middleware/errorHandler");
 const { closeConnectionWhileShuttingDown } = require("./middleware/shutdown");
 const { securityHeaders, corsPolicy } = require("./middleware/security");
+const { refuseOtherSites } = require("./middleware/csrf");
 const { createApiLimiter, createAuthLimiter } = require("./middleware/rateLimit");
 const { revalidate, neverStore, staticFiles } = require("./middleware/caching");
 const { asset } = require("./utils/assets");
@@ -58,6 +59,10 @@ app.get("/api/health", (req, res) => {
         message: "Shopping Cart API is running"
     });
 });
+
+// Before the rate limits, so another site's page can't use up a visitor's
+// login attempts. For every route, so a new one is protected by default.
+app.use(refuseOtherSites);
 
 // Before the body parsers, so a blocked request is refused before its body
 // is read. Pages and static files aren't limited.

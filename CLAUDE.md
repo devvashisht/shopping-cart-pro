@@ -21,9 +21,10 @@ node seedProduct.js   # DESTRUCTIVE: deletes all products, then inserts 4 sample
 npm run dev           # nodemon
 npm start             # node
 npm test              # Jest + Supertest API tests on an in-memory MongoDB
-npm run test:e2e      # both browser tests below; needs the server running
+npm run test:e2e      # the three browser tests below; needs the server running
 npm run test:e2e:flow         # e2e/cart-flow.js only
 npm run test:e2e:concurrency  # e2e/cart-concurrency.js only
+npm run test:e2e:csrf         # e2e/csrf.js only
 npm run lint          # ESLint: likely bugs (undefined names, unused vars, ==)
 npm run format        # Prettier: rewrite files in the house style
 npm run format:check  # Prettier: list files that aren't formatted (no changes)
@@ -40,6 +41,8 @@ The test helper passes `runtimeAdapters: { os }` to `mongoose.connect`. Without 
 `e2e/cart-flow.js` uses `playwright-core` to drive the installed Google Chrome (`channel: "chrome"`; no browser download). It registers a new `e2e-<timestamp>@example.com` user on every run, logs in, opens a second tab on `/cart`, adds the first in-stock product, then increases, decreases and removes it in the cart, checking that the second tab and the nav badge update live. It also checks that page scripts can't read the token, that a forged cookie sends the user to login, and that logout deletes the cookie. Set `HEADLESS=1` to hide the window, `SLOW_MO=<ms>` to change the delay between steps and `BASE_URL` to test another server. When it fails, it saves `e2e/failure.png`, which is gitignored.
 
 `e2e/cart-concurrency.js` opens several tabs of one user (logged in by adding the cookie to the browser context, plus an init script that sets `user` in `localStorage`) and clicks in all of them at once: add in 2 tabs on an empty cart, add in 5 tabs, `+` in 2 cart tabs, the last unit of stock from 3 tabs, `×` and `−` in 2 tabs. A Playwright route "gate" holds the cart requests until every tab has sent one, then releases them together, so they reach the server at the same time on every run. It checks the tab messages, the badges and the cart via the API, and fails on any 5xx or browser error. Each scenario registers its own `e2e-conc-…@example.com` user and runs even if an earlier one failed. It uses the first product with stock ≥ 10. A full `npm run test:e2e` makes about 100 API requests, so repeated runs within 15 minutes can hit `RATE_LIMIT_API_MAX` (300); restart the server or raise it in `.env`.
+
+`e2e/csrf.js` starts a small server on another port as "another site" (same-site to the browser, so the `SameSite=Strict` cookie is sent) and checks that its auto-submitted forms can't add to the cart or log the user out, while our own page can.
 
 ## Environment
 
@@ -78,6 +81,7 @@ A reachable MongoDB is required; the server exits if the connection fails.
 - `utils/logger.js` - the pino logger (pretty in development, JSON otherwise, secrets redacted); `createLogger` for tests
 - `middleware/requestLogger.js` - pino-http, mounted first: request ID (`X-Request-Id`, reused if safe), one log line per request, `req.log`
 - `middleware/security.js` - `helmet` (strict CSP; HSTS and `upgrade-insecure-requests` only in production) and `cors` (only `CORS_ORIGINS`), mounted right after the request logger
+- `middleware/csrf.js` - `refuseOtherSites`: 403 for any request except GET, HEAD and OPTIONS whose `Origin` isn't this server (`req.host`) or in `CORS_ORIGINS`; no `Origin` means not a browser, and passes. Mounted for every route, before the rate limits, so refused requests don't use up a visitor's login attempts
 - `middleware/rateLimit.js` - `createApiLimiter` (all `/api` except `/api/health`) and `createAuthLimiter` (`/api/auth`, failed requests only); 429 with `{ success, message }`, `Retry-After` and `RateLimit` headers. Mounted before the body parsers. In-memory store
 - `middleware/caching.js` - `Cache-Control`: `revalidate` (`no-cache`, the default for pages and errors), `neverStore` (`no-store`, all `/api`), and `staticFiles` (`express.static`; one year `immutable` only when `?v=` matches the file's current hash, otherwise `no-cache`). `compression()` is mounted just before them in `app.js`
 - `utils/authCookie.js` - `setAuthCookie(res, token)`, `clearAuthCookie(res)`, `readAuthCookie(cookieHeader)` (used by `authenticateUser` and `socket.js`)
@@ -85,7 +89,7 @@ A reachable MongoDB is required; the server exits if the connection fails.
 - `middleware/validate.js` - `validate({ params, query, body })`: checks the request against zod schemas, puts the parsed values in `req.valid`, or answers 400 with `{ success, message, errors: [{ field, message }] }` (`message` is the first error)
 - `schemas/` - zod schemas for request input; `common.js` has `objectId(message)`, `productId` and `text(label)`
 - `middleware/errorHandler.js` - mounted last: unreadable requests (malformed JSON, too large, bad URL encoding) get their own 4xx, everything else a 500
-- `utils/origin.js` - `isOriginAllowed(origin, { host, allowlist })`: same origin, an allowlisted origin, or no `Origin` header; used by Socket.IO's `allowRequest`
+- `utils/origin.js` - `isOriginAllowed(origin, { host, allowlist })`: same origin, an allowlisted origin, or no `Origin` header; used by Socket.IO's `allowRequest` and `middleware/csrf.js`
 - `utils/cartSummary.js` - `getCartSummary(userId)`: the cart shape every cart endpoint and socket event uses
 - `middleware/authMiddleware.js` - `authenticateUser`, `authorizeRoles(...roles)`
 - `views/` - EJS pages wrapped by `partials/header` and `partials/footer`
@@ -129,6 +133,8 @@ Pages: `/products`, `/cart`, `/login`, `/register`. `/` redirects to `/products`
 - Controllers are `async (req, res, next)`, return `{ success, message?, data? }` (auth returns `user`), and pass unexpected errors to `next(error)`.
 - Every route that takes input has a schema in `schemas/` and `validate(...)` before its controller (after `authenticateUser`, so a missing token is a 401 first). Controllers read only `req.valid.params`/`.query`/`.body`, never `req.body`, `req.params` or `req.query`. Checks that need the database (stock, not found) stay in the controller. The schema is also what stops operator injection: a JSON body can carry `{ "$ne": null }` or `{ "$regex": "." }`, which MongoDB reads as operators (NoSQL operator injection). `tests/nosqlInjection.test.js` covers every route; add cases for new ones.
 - For a lookup built from user input, wrap the filter in `mongoose.sanitizeFilter(...)` as a backstop (login and register do). Never set it globally: it also wraps the cart's own `$elemMatch`/`$lte`/`$ne` filters, and every add to cart fails. Form bodies are parsed with `extended: false`, so `a[$ne]=1` stays a flat key.
+- GET routes must never change anything: the CSRF check skips them.
+- Pages send changes with `fetch`, never a plain HTML form: helmet's `Referrer-Policy: no-referrer` makes browsers send `Origin: null` for form posts, which the CSRF check refuses.
 - Password rules (8 characters, 72 bytes) belong in `registerBody` only. `loginBody` checks presence, so a rule change never locks out existing users.
 - Express 5 leaves `req.body` undefined when no body is sent (`validate` treats it as `{}`), and `req.query` is a read-only getter, which is why results go in `req.valid`.
 - Build dynamic DOM with `textContent` and `createElement`; use `<%= %>` in views.
@@ -148,6 +154,7 @@ Pages: `/products`, `/cart`, `/login`, `/register`. `/` redirects to `/products`
 - `getCartSummary` removes items whose product was deleted. Reseeding changes product IDs, so it empties existing carts this way.
 - Socket.IO serves `/socket.io/socket.io.js` itself, before Express: `compression` and `middleware/caching.js` don't apply to it (it compresses its own client and sends `max-age=0` with an ETag).
 - Browsers don't apply CORS to WebSockets, so Socket.IO checks `Origin` itself in `allowRequest`. Clients with no `Origin` (Node, tests) are allowed and still need a JWT.
+- Behind a proxy that rewrites `Host`, every POST, PATCH and DELETE gets 403. Set `TRUST_PROXY` if the proxy sends `X-Forwarded-Host`, or list the public origin in `CORS_ORIGINS` (sockets need the latter).
 - `server.close()` alone waits up to Node's 5 s `keepAliveTimeout` for a keep-alive connection that was busy when it was called; the 100 ms idle sweep in `utils/shutdown.js` avoids that, and `tests/shutdown.test.js` checks it.
 - Windows can't send a real `SIGTERM` to another process (`kill` terminates it at once), and nodemon on Windows kills rather than signals. Ctrl+C in the terminal sends a real `SIGINT`. To script it, call `process.emit("SIGTERM")` inside the process; a `-r` preload also runs in pino-pretty's worker thread, so guard it with `isMainThread`.
 - `socket.io-client` is a dev dependency, used only by the tests; browsers load the client from `/socket.io/socket.io.js`.
