@@ -1,0 +1,59 @@
+# Week 3: Login sessions
+
+Branch: `week-03-sessions`, with one branch per step (`week-03/step-NN-<slug>`) · Roadmap: phase 2, first half
+
+## Goal
+
+Make a login something the server controls:
+- page scripts can't read the login tokens, so injected code can't steal them (#6)
+- a stolen token stops working within minutes, and logout cancels it at once (#7)
+- live connections end when the login does (#5)
+
+## How login works today
+
+- Login returns one JWT, valid for 1 hour. The browser keeps it in `localStorage`, where any script on the page can read it.
+- Logout only deletes the browser's copy. A stolen copy works until it expires.
+- A socket checks the token once, when it connects, and never again. It doesn't check that the user still exists.
+
+## Plan
+
+1. **Package updates.** Fix what `npm audit` reports, so the rest of the week is built and tested on current packages.
+2. **Token in an `httpOnly` cookie** (fixes #6). Login sets the cookie, the browser sends it by itself, and the token leaves `localStorage` and the login response. API clients can still send `Authorization: Bearer`.
+3. **CSRF protection.** The browser also sends cookies with requests that other sites trigger. Requests that change data must come from our own pages: check `Origin`, on top of `SameSite` cookies.
+4. **Short access token, rotating refresh token.** The access token drops to 15 minutes. A second cookie holds a refresh token, sent only to `/api/auth`, which gets a new pair and works once. A `Session` document in MongoDB stores only its hash.
+5. **Real logout** (fixes #7). Logout ends the session on the server, and the access token stops working at once. Also "log out on all devices".
+6. **Socket expiry** (fixes #5). A socket is disconnected when its token expires or its session ends, and reconnects by itself after a refresh. A deleted user's token can't open one.
+
+## Decisions
+
+- **Both tokens go in cookies.** The usual alternative keeps the access token in a script variable. Our pages are separate HTML documents, so that variable would be lost on every click and each page would start with a refresh.
+- **Cookie before refresh token, CSRF straight after the cookie.** Each step can then be run and seen on its own, and CSRF is covered before anything else depends on cookies.
+- **CSRF by checking `Origin`, not with a token in each form.** Browsers send `Origin` on every `POST`, `PATCH` and `DELETE`, scripts can't fake it, and `utils/origin.js` already has the rule.
+- **Sessions in MongoDB, not Redis, for now.** `authenticateUser` already reads the user from MongoDB on every request, so checking a session there costs one more small query. Redis comes in phase 5, when several servers share this data.
+
+## Watch out for
+
+- **Two tabs refreshing at once.** Both send the same refresh token, and the second looks like a stolen token being reused. Step 4 needs a short grace period, and a test with parallel requests.
+- **`Secure` cookies need HTTPS.** They are switched on only in production, like HSTS.
+- **`JWT_EXPIRES_IN` in an existing `.env`** overrides the new 15-minute default.
+- **Both browser tests read or write `localStorage`**, so they change in step 2.
+- **Everyone is logged out once** when step 2 goes live.
+
+## Starting point: `npm audit`
+
+25 findings: 3 critical, 2 high, 20 moderate. Without the development packages there are 4: 2 high and 2 moderate.
+
+| Severity | Where | In the running app? |
+|----------|-------|---------------------|
+| 3 critical | `mongodb-memory-server` and the older `mongodb` 7.5.0 inside it | no, tests only |
+| 2 high | `ws` 8.21.3 inside `socket.io-client` | no: our server uses `ws` 8.23.1, and browsers get their client from Socket.IO |
+| 1 moderate | `mongoose` 9.12.3, because of its `mongodb` 7.8.0 | yes, but it only concerns OIDC logins to the database |
+| 19 moderate | Jest, nodemon and packages under them | no, development only |
+
+The week 2 note says the critical ones are in `mongodb`/`mongoose`. They are in the test database's copy of the driver, not the app's.
+
+## What changed
+
+## What I learned
+
+## Open questions

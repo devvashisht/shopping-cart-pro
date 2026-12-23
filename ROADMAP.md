@@ -50,7 +50,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 
 - [ ] Short-lived access token + rotating refresh token in an `httpOnly` `Secure` `SameSite` cookie (fixes #6)
 - [ ] CSRF protection once cookies are used
-- [ ] Token revocation / token version per user in Redis; real logout (fixes #7)
+- [ ] Server-side sessions in MongoDB, revocable at once; real logout (fixes #7)
 - [ ] Email verification, password reset with one-time tokens, lockout after failed logins (per account, fixes #13)
 - [ ] Admin product CRUD with role checks; ownership checks
 - [ ] Socket token expiry: re-check or disconnect when the token expires (fixes #5); rate-limit socket events
@@ -80,6 +80,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 
 - [ ] Experiment: two instances on 3000 and 3001, show live updates break (#1)
 - [ ] Socket.IO `@socket.io/redis-adapter` (fixes #1) + sticky sessions
+- [ ] Move session checks from MongoDB to Redis
 - [ ] Rate limits in Redis (`rate-limit-redis`) so all instances share one count (fixes #12)
 - [ ] Nginx load balancer: round-robin, least-conn, ip-hash, TLS termination
 - [ ] PM2 cluster / Node `cluster`
