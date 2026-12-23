@@ -142,7 +142,7 @@ Error status codes:
 
 - **400:** invalid input, an invalid ID, malformed JSON, or not enough stock
 - **401:** missing, invalid or expired token
-- **403:** wrong role
+- **403:** wrong role, or a `POST`, `PATCH` or `DELETE` sent by another website's page (CSRF protection: the `Origin` header must be this server or listed in `CORS_ORIGINS`)
 - **404:** product or cart item not found
 - **413:** request body over 100 KB
 - **500:** unexpected server error
@@ -203,12 +203,13 @@ The tab that made the change also renders straight from the HTTP response, so it
 npm test
 ```
 
-These 298 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 880 MB for version 8.3 on Windows), and later runs take a few seconds.
+These 318 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 880 MB for version 8.3 on Windows), and later runs take a few seconds.
 
 | File | Covers |
 |------|--------|
 | `tests/auth.test.js` | Register and login: success, password hashing, email normalisation, missing or invalid fields, short passwords, duplicate emails, wrong credentials, the token's subject, algorithm and expiry |
 | `tests/authCookie.test.js` | The login cookie: its attributes and expiry, no token in the response body, requests authenticated by cookie, the header winning over the cookie, logout deleting it |
+| `tests/csrf.test.js` | CSRF: changing requests from another site, subdomain or port are refused with 403; our own pages, allowlisted sites and non-browser clients work |
 | `tests/authMiddleware.test.js` | 401 for missing, malformed, expired, wrongly signed, `alg: none` and HS512 tokens, and for deleted users; 403 for a customer on the admin route; 401 on every cart route without a token |
 | `tests/products.test.js` | Product list (empty, newest first, public) and product detail (found, 404, invalid ID) |
 | `tests/pages.test.js` | `/` redirect, `/api/health`, product list page contents and HTML escaping, the other pages render, nav markup, removed test pages return 404 |
@@ -245,7 +246,9 @@ Options:
 - `SLOW_MO=<ms>` changes the delay between steps (the default is 1000 when the browser is visible).
 - `BASE_URL` points the test at another server.
 
-On failure it saves `e2e/failure.png`. The test needs seeded products, and each run leaves its test user in the database.
+`e2e/csrf.js` (`npm run test:e2e:csrf`) logs in, opens a page of "another site" (a small server on another port) and checks that its forms can't change the cart or log the user out.
+
+On failure `cart-flow.js` saves `e2e/failure.png`. The test needs seeded products, and each run leaves its test user in the database.
 
 ## Project structure
 
@@ -259,7 +262,7 @@ shopping-cart/
 ├── models/                 User, Product, Cart (one per user)
 ├── controllers/            auth, product and cart logic
 ├── routes/                 API routes and EJS page routes
-├── middleware/             Auth, validation, rate limits, security headers, caching, logging, error handler
+├── middleware/             Auth, validation, rate limits, security headers, CSRF check, caching, logging, error handler
 ├── schemas/                zod schemas for request bodies and URL parameters
 ├── utils/cartSummary.js    Builds the cart summary used by the API and sockets
 ├── utils/authCookie.js     Sets, deletes and reads the login cookie
