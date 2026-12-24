@@ -1,25 +1,10 @@
-const jwt = require("jsonwebtoken");
-
-const config = require("../config");
 const User = require("../models/User");
-const { readAuthCookie } = require("../utils/authCookie");
-
-// Browsers send the cookie; other clients send "Authorization: Bearer <token>".
-// If the header is there, only the header counts: a client that names a user
-// must never act as whoever is in the cookie instead.
-function getToken(req) {
-    const authHeader = req.headers.authorization;
-
-    if (authHeader !== undefined) {
-        return authHeader.startsWith("Bearer ") ? authHeader.split(" ")[1] : undefined;
-    }
-
-    return readAuthCookie(req.headers.cookie);
-}
+const { verifyAccessToken, readAccessToken } = require("../utils/accessToken");
+const { isSessionActive } = require("../utils/sessions");
 
 async function authenticateUser(req, res, next) {
     try {
-        const token = getToken(req);
+        const token = readAccessToken(req);
 
         if (!token) {
             return res.status(401).json({
@@ -28,18 +13,26 @@ async function authenticateUser(req, res, next) {
             });
         }
 
-        // Verify JWT
-        const decoded = jwt.verify(token, config.jwt.secret, {
-            algorithms: ["HS256"]
-        });
+        const { userId, sessionId } = verifyAccessToken(token);
 
-        // Find current user
-        const user = await User.findById(decoded.sub).select("_id name email role");
+        // Together, so the extra check adds next to no waiting time
+        const [active, user] = await Promise.all([
+            isSessionActive(sessionId, userId),
+            User.findById(userId).select("_id name email role")
+        ]);
 
         if (!user) {
             return res.status(401).json({
                 success: false,
                 message: "User no longer exists"
+            });
+        }
+
+        // Logged out, here or on another device
+        if (!active) {
+            return res.status(401).json({
+                success: false,
+                message: "Your session has ended. Please log in again."
             });
         }
 

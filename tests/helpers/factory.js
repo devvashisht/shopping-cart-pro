@@ -1,23 +1,27 @@
+const crypto = require("node:crypto");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 
 const User = require("../../models/User");
 const Product = require("../../models/Product");
+const Session = require("../../models/Session");
 
 const PASSWORD = "password123";
 
 let counter = 0;
 
-// Sign a token the same way authController.loginUser does
+// Sign a token the same way utils/accessToken.js does. The server refuses it
+// without the ID of a session that exists.
 function signToken(userId, options = {}) {
-    return jwt.sign({}, options.secret || process.env.JWT_SECRET, {
+    return jwt.sign({ sid: options.sessionId }, options.secret || process.env.JWT_SECRET, {
         subject: userId.toString(),
         expiresIn: options.expiresIn || "1h",
         algorithm: "HS256"
     });
 }
 
-// Create a user directly in the database and return it with a valid token
+// Create a user directly in the database, logged in on one device, and return
+// it with a valid token
 async function createUser(overrides = {}) {
     counter += 1;
 
@@ -29,9 +33,16 @@ async function createUser(overrides = {}) {
         ...overrides
     });
 
+    const session = await Session.create({
+        _id: crypto.randomUUID(),
+        user: user._id,
+        tokenHash: "no refresh token has this hash",
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000)
+    });
+
     return {
         user,
-        token: signToken(user._id)
+        token: signToken(user._id, { sessionId: session._id })
     };
 }
 

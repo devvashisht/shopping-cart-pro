@@ -6,8 +6,10 @@ const {
     registerUser,
     loginUser,
     refreshLogin,
-    logoutUser
+    logoutUser,
+    logoutEverywhere
 } = require("../controllers/authController");
+const { authenticateUser } = require("../middleware/authMiddleware");
 const { validate } = require("../middleware/validate");
 const { registerBody, loginBody } = require("../schemas/authSchemas");
 
@@ -22,5 +24,6 @@ router.post("/refresh", refreshLogin);
 
 // Logout
 router.post("/logout", logoutUser);
+router.post("/logout-all", authenticateUser, logoutEverywhere);
 
 module.exports = router;

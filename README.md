@@ -93,7 +93,7 @@ Open http://localhost:3000/products, register at `/register`, log in at `/login`
 | `/login`, `/register` | Authentication forms |
 | `/` | Redirects to `/products` |
 
-Login sets two `httpOnly` cookies, which page scripts can't read. `access_token` is a JWT that lasts 15 minutes, and the browser sends it with every request. `refresh_token` goes only to `/api/auth`: when the access token has expired, the page swaps it for a new pair and repeats the request. Each refresh token works once, and the login ends 7 days after the password was typed. `localStorage` holds only the user's name and details, to choose what the nav shows. When logged in, the nav shows "Hi, <name>" and Logout; otherwise it shows Login and Register. If the login can't be renewed, the page forgets the user and redirects to `/login` with a "session has expired" message. Logout ends the session on the server and deletes both cookies.
+Login sets two `httpOnly` cookies, which page scripts can't read. `access_token` is a JWT that lasts 15 minutes, and the browser sends it with every request. `refresh_token` goes only to `/api/auth`: when the access token has expired, the page swaps it for a new pair and repeats the request. Each refresh token works once, and the login ends 7 days after the password was typed. `localStorage` holds only the user's name and details, to choose what the nav shows. When logged in, the nav shows "Hi, <name>" and Logout; otherwise it shows Login and Register. If the login can't be renewed, the page forgets the user and redirects to `/login` with a "session has expired" message. Logout ends the session on the server, so copies of its tokens stop working at once, and deletes both cookies. "Logout all devices" does that for every login of the user.
 
 ## API
 
@@ -111,7 +111,8 @@ Authorization: Bearer <token>
 | POST | `/api/auth/register` | none | `{ name, email, password }` | Create a `customer` account. The password must be at least 8 characters and at most 72 bytes (bcrypt's limit). Returns 201, or 409 if the email is taken. |
 | POST | `/api/auth/login` | none | `{ email, password }` | Returns `{ user }` and sets the `access_token` and `refresh_token` cookies, or 401 for wrong credentials. |
 | POST | `/api/auth/refresh` | `refresh_token` cookie | | Sets a new pair of cookies. Returns 401 and deletes both when the session has ended or the token was already used. |
-| POST | `/api/auth/logout` | none | | Ends the session and deletes both cookies. |
+| POST | `/api/auth/logout` | none | | Ends the session named by either cookie or by the `Authorization` header, and deletes both cookies. |
+| POST | `/api/auth/logout-all` | user | | Ends all of the user's sessions, on every device. |
 | GET | `/api/users/profile` | user | | The logged-in user |
 | GET | `/api/users/admin` | admin | | Example route restricted by role (403 for customers) |
 | GET | `/api/products` | none | | All products, newest first |
@@ -142,7 +143,7 @@ Prices are in Indian rupees (INR).
 Error status codes:
 
 - **400:** invalid input, an invalid ID, malformed JSON, or not enough stock
-- **401:** missing, invalid or expired token
+- **401:** missing, invalid or expired token, or its session has ended
 - **403:** wrong role, or a `POST`, `PATCH` or `DELETE` sent by another website's page (CSRF protection: the `Origin` header must be this server or listed in `CORS_ORIGINS`)
 - **404:** product or cart item not found
 - **413:** request body over 100 KB
@@ -185,7 +186,7 @@ curl -s -X POST http://localhost:3000/api/cart/add \
 ## Real-time updates (Socket.IO)
 
 1. **Connect.** Every page loads `public/js/cart-live.js` from the footer. If a user is logged in, it connects with `io()`, and the browser sends the login cookie along. Other clients pass `auth: { token }`.
-2. **Authenticate.** The server verifies the JWT in the handshake and rejects the connection if the token is missing or invalid. It then puts the socket in a private room named `user:<userId>`.
+2. **Authenticate.** The server verifies the JWT in the handshake and rejects the connection if the token is missing or invalid, or its session has ended. It then puts the socket in a private room named `user:<userId>`.
 3. **Initial state.** On connect, the server immediately emits `cart:updated` with the user's current cart summary, so the badge is correct on page load.
 4. **Changes.** After a successful add, increase, decrease or remove, the cart controller emits `cart:updated` with the new summary to `user:<userId>`. Every tab and device of that user receives it. Other users don't.
 5. **Rendering.** `cart-live.js` updates the nav badge (`#cart-count`) and re-dispatches the summary as a browser `cart:updated` event. On `/cart`, `cart.js` listens for that event and redraws the table and total.
@@ -204,13 +205,14 @@ The tab that made the change also renders straight from the HTTP response, so it
 npm test
 ```
 
-These 338 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 880 MB for version 8.3 on Windows), and later runs take a few seconds.
+These 353 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 880 MB for version 8.3 on Windows), and later runs take a few seconds.
 
 | File | Covers |
 |------|--------|
 | `tests/auth.test.js` | Register and login: success, password hashing, email normalisation, missing or invalid fields, short passwords, duplicate emails, wrong credentials, the token's subject, algorithm and expiry |
 | `tests/authCookie.test.js` | The login cookie: its attributes and expiry, no token in the response body, requests authenticated by cookie, the header winning over the cookie, logout deleting it |
 | `tests/refreshToken.test.js` | Login renewal: new tokens each time, a used token ends the session, parallel requests from several tabs, expired sessions and deleted users, only hashes in the database, logout |
+| `tests/logout.test.js` | Logout cancels copied access tokens at once, on one device or all; other devices and users are left alone; tokens without a live session are refused |
 | `tests/csrf.test.js` | CSRF: changing requests from another site, subdomain or port are refused with 403; our own pages, allowlisted sites and non-browser clients work |
 | `tests/authMiddleware.test.js` | 401 for missing, malformed, expired, wrongly signed, `alg: none` and HS512 tokens, and for deleted users; 403 for a customer on the admin route; 401 on every cart route without a token |
 | `tests/products.test.js` | Product list (empty, newest first, public) and product detail (found, 404, invalid ID) |
@@ -250,7 +252,7 @@ Options:
 
 `e2e/csrf.js` (`npm run test:e2e:csrf`) logs in, opens a page of "another site" (a small server on another port) and checks that its forms can't change the cart or log the user out.
 
-`e2e/session.js` (`npm run test:e2e:session`) deletes the access token and checks that pages renew the login by themselves: on a click, on page load, in three tabs at once, and after a server error.
+`e2e/session.js` (`npm run test:e2e:session`) deletes the access token and checks that pages renew the login by themselves: on a click, on page load, in three tabs at once, and after a server error. It also checks that a copied token stops working at logout, and that "Logout all devices" logs out a second browser.
 
 On failure `cart-flow.js` saves `e2e/failure.png`. The test needs seeded products, and each run leaves its test user in the database.
 
@@ -270,6 +272,7 @@ shopping-cart/
 ├── schemas/                zod schemas for request bodies and URL parameters
 ├── utils/cartSummary.js    Builds the cart summary used by the API and sockets
 ├── utils/sessions.js       Creates, renews and ends login sessions
+├── utils/accessToken.js    Signs, checks and reads access tokens
 ├── utils/authCookie.js     Sets, deletes and reads the login cookies
 ├── utils/assets.js         Versioned URLs for scripts and styles (`?v=<content hash>`)
 ├── views/                  EJS pages and header/footer partials
@@ -283,7 +286,7 @@ shopping-cart/
 
 - **Stock is not reserved.** It is checked when adding or increasing, but never decremented. Two users can each add the last unit, and nothing is decremented at checkout because there is no checkout step.
 - **Pages aren't protected on the server.** The page routes don't check the login cookie. Only the API is protected. A logged-out visitor sees a "please login" message rather than a redirect.
-- **Logout doesn't cancel the access token.** A copy of it works until it expires, 15 minutes at most by default.
+- **Logout doesn't close live connections.** A tab or client that is already connected keeps getting cart updates after a logout elsewhere.
 - **No way to create admins.** New users always get the `customer` role, and no route creates an admin. `/api/users/admin` only demonstrates role checks.
 - **Reseeding clears carts.** Running `node seedProduct.js` changes product IDs, which empties existing carts.
 - **Images need the internet.** The sample product images come from `placehold.co`.

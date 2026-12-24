@@ -24,7 +24,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 | 4 | Stock is checked but never reserved or decremented | cart, future checkout | 3 |
 | 5 | A socket stays connected after its JWT expires (checked only at handshake) | `socket.js` | 2 |
 | 6 | ~~JWT in `localStorage` can be stolen by XSS~~ fixed in week 3 | `public/js/auth.js` | 2 |
-| 7 | Logout doesn't invalidate the token | `public/js/logout.js` | 2 |
+| 7 | ~~Logout doesn't invalidate the token~~ fixed in week 3 | `public/js/logout.js` | 2 |
 | 8 | ~~No rate limit on login (brute force)~~ fixed in week 1 | `routes/authRoutes.js` | 1 |
 | 9 | ~~Socket.IO CORS allows any origin (`*`)~~ fixed in week 1 | `socket.js` | 1 |
 | 10 | `GET /api/products` returns everything, no pagination | `controllers/productController.js` | 3 |
@@ -50,7 +50,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 
 - [x] Short-lived access token + rotating refresh token in an `httpOnly` `Secure` `SameSite` cookie (fixes #6)
 - [x] CSRF protection once cookies are used
-- [ ] Server-side sessions in MongoDB, revocable at once; real logout (fixes #7)
+- [x] Server-side sessions in MongoDB, revocable at once; real logout (fixes #7)
 - [ ] Email verification, password reset with one-time tokens, lockout after failed logins (per account, fixes #13)
 - [ ] Admin product CRUD with role checks; ownership checks
 - [ ] Socket token expiry: re-check or disconnect when the token expires (fixes #5); rate-limit socket events

@@ -107,6 +107,17 @@ The week 2 note says the critical ones are in `mongodb`/`mongoose`. They are in 
   - If the network drops the answer to a refresh, the browser keeps a used token, and the next renewal logs the user out.
   - Theft is noticed only when both the thief and the user use the token.
 
+### 5. Real logout, on one device or all (fixes #7)
+
+- The access token now names its session (`sid`), and every request checks that the session still exists. Deleting the session at logout cancels all copies of its tokens at once.
+- New `POST /api/auth/logout-all` and a "Logout all devices" link end every session of the user.
+- Logout accepts either token, so it also works for API clients, which have no refresh cookie.
+- `utils/accessToken.js` signs, checks and reads access tokens. That code was in three files.
+- **Moved up from step 6:** a cancelled token can't open a live connection. Closing connections that are already open stays in step 6.
+- Tests: `tests/logout.test.js` (12), two more for sockets and one for the rate limit; 12 tests failed on the old code. `e2e/session.js` checks a copied token and a second browser. 353 tests in all.
+- **Corrected from step 4:** `e2e/session.js` demanded exactly one refresh when a page opens. If the socket is refused just after the page's refresh has finished, a second one follows. It is harmless, so the test now accepts one or two.
+- **Cost:** one more small query per request that needs a login, at the same time as the one for the user. Not measured.
+
 ## What I learned
 
 - **Read where a finding is, not only how severe it is.** All 3 critical ones were in a test tool. `npm audit --omit=dev` shows what the running app is exposed to.
@@ -128,5 +139,8 @@ The week 2 note says the critical ones are in `mongodb`/`mongoose`. They are in 
 - **Normal use can look like an attack.** Two tabs and a thief send the same bytes; only the timing differs.
 - **A request can die with its page.** Leaving the page during a slow refresh lost the new cookie; with `keepalive: true` it was stored (measured in Chrome).
 - **"Can't check" isn't "not allowed".** A 503 from the server must not log anyone out. Only a 401 does.
+
+- **A signed token can't be taken back.** To cancel it, the server has to ask something that can change, here the session in the database.
+- **A new database call is a new way to fail.** The first version of the socket check reported a database error as an invalid token, which could have logged users out.
 
 ## Open questions

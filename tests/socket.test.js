@@ -10,6 +10,7 @@ const { io: connectClient } = require("socket.io-client");
 
 const app = require("../app");
 const initSocket = require("../socket");
+const Session = require("../models/Session");
 const { connectTestDB, clearTestDB, disconnectTestDB } = require("./helpers/db");
 const { createProduct, createUser, signToken } = require("./helpers/factory");
 
@@ -239,6 +240,25 @@ describe("refused connections", () => {
         const cookie = token && `access_token=${token}`;
 
         expect(await outcome(connect({ cookie }))).toBe(message);
+    });
+
+    test("a copied token after its user logged out", async () => {
+        const { token } = await createUser();
+        await request(server).post("/api/auth/logout").set("Authorization", `Bearer ${token}`);
+
+        expect(await outcome(connect({ token }))).toBe("Invalid or expired token");
+    });
+
+    // "Invalid token" would make the page log the user out
+    test("a database problem isn't reported as a bad token", async () => {
+        const { token } = await createUser();
+        const broken = jest
+            .spyOn(Session, "exists")
+            .mockRejectedValueOnce(new Error("no database"));
+
+        expect(await outcome(connect({ token }))).toBe("Unable to check the login");
+
+        broken.mockRestore();
     });
 
     test.each(cases)("%s passed by the client", async (_, token, message) => {

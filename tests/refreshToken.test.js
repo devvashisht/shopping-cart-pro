@@ -34,6 +34,8 @@ function cookiesOf(res) {
 
 async function login() {
     const { user } = await createUser();
+    // createUser's own session would be in the way when counting them
+    await Session.deleteMany({ user: user._id });
     const res = await request(app)
         .post("/api/auth/login")
         .send({ email: user.email, password: PASSWORD });

@@ -87,6 +87,16 @@ describe("auth limiter", () => {
         expect((await refresh()).status).toBe(401);
     });
 
+    // The page sends it with an expired access token first, and gets a 401
+    test("doesn't count or block logging out on all devices", async () => {
+        const testApp = authApp({ limit: 1 });
+        const logoutAll = () => request(testApp).post("/api/auth/logout-all");
+
+        expect((await logoutAll()).status).toBe(401);
+        expect((await logoutAll()).status).toBe(401);
+        expect((await login(testApp, user.email, PASSWORD)).status).toBe(200);
+    });
+
     test("without a trusted proxy, a fake X-Forwarded-For can't buy a fresh limit", async () => {
         const testApp = authApp({ limit: 2 });
 
