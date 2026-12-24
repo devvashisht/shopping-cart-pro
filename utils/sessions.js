@@ -46,8 +46,9 @@ async function createSession(userId) {
     };
 }
 
-// Returns { sessionId, userId, refreshToken, expiresAt }, or null when the user has to
-// log in again. refreshToken is missing when another tab just got it.
+// Returns { sessionId, userId, refreshToken, expiresAt }, or null when the
+// user has to log in again. refreshToken is missing when another tab just got
+// it. If this call ended the session, returns only { endedSessionId }.
 async function refreshSession(token) {
     const presented = parseToken(token);
 
@@ -91,7 +92,7 @@ async function refreshSession(token) {
     logger.warn({ userId: session.user }, "Used refresh token came back, session ended");
     await Session.deleteOne({ _id: id });
 
-    return null;
+    return { endedSessionId: id };
 }
 
 // Checked on every request with an access token. Without a session ID (a
@@ -107,17 +108,21 @@ async function isSessionActive(sessionId, userId) {
 }
 
 // Needs the current token or the one before it, because a logout can cross
-// with another tab's refresh
+// with another tab's refresh. Returns the ID of the session it ended, if any.
 async function endSession(token) {
     const presented = parseToken(token);
 
-    if (presented) {
-        const { id, tokenHash } = presented;
-        await Session.deleteOne({
-            _id: id,
-            $or: [{ tokenHash }, { previousTokenHash: tokenHash }]
-        });
+    if (!presented) {
+        return undefined;
     }
+
+    const { id, tokenHash } = presented;
+    const { deletedCount } = await Session.deleteOne({
+        _id: id,
+        $or: [{ tokenHash }, { previousTokenHash: tokenHash }]
+    });
+
+    return deletedCount === 1 ? id : undefined;
 }
 
 // For a session ID from a verified access token

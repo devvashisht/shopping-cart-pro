@@ -1,8 +1,8 @@
 // Login state for every page. Loaded by the header right after the nav,
 // before any page script.
 //  - Shows "Hi, <name>" + Logout when logged in, Login + Register when not
-//  - window.Session: start, clear, isLoggedIn, fetch, refresh,
-//    handleUnauthorized
+//  - window.Session: start, clear, isLoggedIn, fetch, refresh, logOut,
+//    isLoggingOut, handleUnauthorized
 //
 // The login tokens are in httpOnly cookies that scripts can't read, so the
 // page can't check them. It remembers only who logged in (localStorage
@@ -98,6 +98,25 @@
         return response;
     }
 
+    // While this page logs out, the server closes its live connection. That
+    // must not count as a login that ended unexpectedly.
+    let loggingOut = false;
+
+    // Runs the request that logs out. Returns its response, or throws; then
+    // the user is still logged in.
+    async function logOut(sendRequest) {
+        loggingOut = true;
+
+        try {
+            const response = await sendRequest();
+            loggingOut = response.ok;
+            return response;
+        } catch (error) {
+            loggingOut = false;
+            throw error;
+        }
+    }
+
     // Called when a login is over: a 401 from Session.fetch, or a socket that
     // is refused even after a refresh
     function handleUnauthorized() {
@@ -119,6 +138,8 @@
         isLoggedIn,
         fetch: fetchWithLogin,
         refresh,
+        logOut,
+        isLoggingOut: () => loggingOut,
         handleUnauthorized
     };
 })();

@@ -22,7 +22,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 | 2 | ~~Read-modify-save on the cart: two concurrent requests can lose an update~~ fixed in week 1 | `addToCart`, `updateCartQuantity` | 1 |
 | 3 | ~~First add, double-clicked: both create a `Cart`, second hits the unique index → 500~~ fixed in week 1 | `addToCart` | 1 |
 | 4 | Stock is checked but never reserved or decremented | cart, future checkout | 3 |
-| 5 | A socket stays connected after its JWT expires (checked only at handshake) | `socket.js` | 2 |
+| 5 | ~~A socket stays connected after its JWT expires (checked only at handshake)~~ fixed in week 3 | `socket.js` | 2 |
 | 6 | ~~JWT in `localStorage` can be stolen by XSS~~ fixed in week 3 | `public/js/auth.js` | 2 |
 | 7 | ~~Logout doesn't invalidate the token~~ fixed in week 3 | `public/js/logout.js` | 2 |
 | 8 | ~~No rate limit on login (brute force)~~ fixed in week 1 | `routes/authRoutes.js` | 1 |
@@ -53,7 +53,8 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 - [x] Server-side sessions in MongoDB, revocable at once; real logout (fixes #7)
 - [ ] Email verification, password reset with one-time tokens, lockout after failed logins (per account, fixes #13)
 - [ ] Admin product CRUD with role checks; ownership checks
-- [ ] Socket token expiry: re-check or disconnect when the token expires (fixes #5); rate-limit socket events
+- [x] Socket token expiry: re-check or disconnect when the token expires (fixes #5)
+- [ ] Rate-limit socket events, once the server listens to any
 - [ ] `npm audit`, Dependabot, secrets handling, HTTPS
 - [ ] Map the app against the OWASP Top 10
 - [ ] Audit log for sensitive actions

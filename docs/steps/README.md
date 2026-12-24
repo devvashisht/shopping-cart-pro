@@ -35,3 +35,4 @@ The pages are written with the `step-explainer` skill in `.claude/skills/`.
 | 3 | 3 | CSRF protection | [step-03-csrf.html](week-03/step-03-csrf.html) | `week-03/step-03-csrf` | `week-03-step-03` | | [link](https://claude.ai/artifact/MYgCxZHueQXMyUkfi7dtcr) |
 | 3 | 4 | Short access token, rotating refresh token | [step-04-refresh-token.html](week-03/step-04-refresh-token.html) | `week-03/step-04-refresh-token` | `week-03-step-04` | | [link](https://claude.ai/artifact/1JnZPUCNkSZxMTaeS59YRx) |
 | 3 | 5 | Real logout, on one device or all | [step-05-real-logout.html](week-03/step-05-real-logout.html) | `week-03/step-05-real-logout` | `week-03-step-05` | #7 | [link](https://claude.ai/artifact/XtwmXtkRm9LYbkjprei5rv) |
+| 3 | 6 | Live connections end with the login | [step-06-socket-expiry.html](week-03/step-06-socket-expiry.html) | `week-03/step-06-socket-expiry` | `week-03-step-06` | #5 | [link](https://claude.ai/artifact/VPi37mGQPAAx6Q9MCZgkWW) |

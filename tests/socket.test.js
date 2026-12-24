@@ -11,8 +11,9 @@ const { io: connectClient } = require("socket.io-client");
 const app = require("../app");
 const initSocket = require("../socket");
 const Session = require("../models/Session");
+const User = require("../models/User");
 const { connectTestDB, clearTestDB, disconnectTestDB } = require("./helpers/db");
-const { createProduct, createUser, signToken } = require("./helpers/factory");
+const { createProduct, createUser, signToken, PASSWORD } = require("./helpers/factory");
 
 let server;
 let io;
@@ -32,6 +33,7 @@ beforeAll(async () => {
 });
 
 afterEach(async () => {
+    jest.restoreAllMocks();
     tabs.splice(0).forEach((tab) => tab.close());
     await clearTestDB();
 });
@@ -203,6 +205,119 @@ test("a client that isn't a browser can pass the token itself", async () => {
     expect(cart.totalItems).toBe(0);
 });
 
+// cart-live.js renews the login when it sees this reason, and Socket.IO's own
+// client doesn't reconnect by itself after it
+const ENDED = "io server disconnect";
+
+describe("a connection ends with its login", () => {
+    const closed = (tab) => new Promise((resolve) => tab.socket.once("disconnect", resolve));
+
+    const post = (path, headers) => request(server).post(`/api/auth/${path}`).set(headers);
+    const bearer = (token) => ({ Authorization: `Bearer ${token}` });
+
+    // Another device of the same user
+    async function login(user) {
+        const res = await post("login", {}).send({ email: user.email, password: PASSWORD });
+        const [access, refresh] = res.headers["set-cookie"].map((c) => c.split(/[=;]/)[1]);
+
+        return { access, refresh };
+    }
+
+    test("at logout, in every tab of that device and on no other device", async () => {
+        const { user, token } = await createUser();
+        const phone = await login(user);
+        const tabsHere = await Promise.all([openTab(token), openTab(token, "polling")]);
+        const phoneTab = await openTab(phone.access);
+        const ends = Promise.all(tabsHere.map(closed));
+
+        await post("logout", bearer(token));
+
+        expect(await ends).toEqual([ENDED, ENDED]);
+        // The phone still gets updates, so it wasn't disconnected before
+        const res = await cartApi(phone.access).add(await createProduct(), 2);
+        expect(await phoneTab.nextCart()).toEqual(res.body.data);
+    });
+
+    test("at logout with only the refresh token, when the access token has expired", async () => {
+        const { user } = await createUser();
+        const { access, refresh } = await login(user);
+        const end = closed(await openTab(access));
+
+        await post("logout", { Cookie: `refresh_token=${refresh}` });
+
+        expect(await end).toBe(ENDED);
+    });
+
+    test("on every device when logging out everywhere, but not for other users", async () => {
+        const { user, token } = await createUser();
+        const other = await createUser();
+        const phone = await login(user);
+        const ends = Promise.all([
+            closed(await openTab(token)),
+            closed(await openTab(phone.access))
+        ]);
+        const otherTab = await openTab(other.token);
+
+        await post("logout-all", bearer(token));
+
+        expect(await ends).toEqual([ENDED, ENDED]);
+        const res = await cartApi(other.token).add(await createProduct(), 1);
+        expect(await otherTab.nextCart()).toEqual(res.body.data);
+    });
+
+    test("when a used refresh token comes back, since someone has a copy", async () => {
+        const { user } = await createUser();
+        const { access, refresh } = await login(user);
+        const end = closed(await openTab(access));
+        await post("refresh", { Cookie: `refresh_token=${refresh}` });
+        await Session.collection.updateMany({}, { $set: { rotatedAt: new Date(0) } });
+
+        await post("refresh", { Cookie: `refresh_token=${refresh}` });
+
+        expect(await end).toBe(ENDED);
+    });
+
+    test("when its access token expires", async () => {
+        const { user, token } = await createUser();
+        const { sid } = jwt.decode(token);
+        const shortLived = signToken(user._id, { sessionId: sid, expiresIn: "2s" });
+        const { exp } = jwt.decode(shortLived);
+
+        expect(await closed(await openTab(shortLived))).toBe(ENDED);
+        // Not early either. A timer may fire a few milliseconds ahead.
+        expect(Date.now()).toBeGreaterThan(exp * 1000 - 50);
+    });
+
+    // Node's timers can't wait longer than about 24.8 days and fire at once
+    test("but not at once when the token is valid for months", async () => {
+        const { user, token } = await createUser();
+        const { sid } = jwt.decode(token);
+        const tab = await openTab(signToken(user._id, { sessionId: sid, expiresIn: "90d" }));
+
+        const res = await cartApi(token).add(await createProduct(), 1);
+
+        expect(await tab.nextCart()).toEqual(res.body.data);
+        expect(tab.socket.connected).toBe(true);
+    });
+
+    // The login ends after the check, but before the connection can be found
+    // by its session
+    test("when the logout comes while it is still connecting", async () => {
+        const { token } = await createUser();
+        const { exists } = Session;
+        jest.spyOn(Session, "exists").mockImplementationOnce(async (filter) => {
+            const found = await exists.call(Session, filter);
+            await Session.deleteMany({});
+            return found;
+        });
+        const socket = connect({ token });
+
+        const reason = await new Promise((resolve) => socket.on("disconnect", resolve));
+
+        expect(reason).toBe(ENDED);
+    });
+});
+
 // cart-live.js compares these exact messages to decide whether to log out
 describe("refused connections", () => {
     const secret = process.env.JWT_SECRET;
@@ -249,16 +364,19 @@ describe("refused connections", () => {
         expect(await outcome(connect({ token }))).toBe("Invalid or expired token");
     });
 
+    test("a deleted user's token", async () => {
+        const { user, token } = await createUser();
+        await User.deleteOne({ _id: user._id });
+
+        expect(await outcome(connect({ token }))).toBe("Invalid or expired token");
+    });
+
     // "Invalid token" would make the page log the user out
     test("a database problem isn't reported as a bad token", async () => {
         const { token } = await createUser();
-        const broken = jest
-            .spyOn(Session, "exists")
-            .mockRejectedValueOnce(new Error("no database"));
+        jest.spyOn(Session, "exists").mockRejectedValueOnce(new Error("no database"));
 
         expect(await outcome(connect({ token }))).toBe("Unable to check the login");
-
-        broken.mockRestore();
     });
 
     test.each(cases)("%s passed by the client", async (_, token, message) => {

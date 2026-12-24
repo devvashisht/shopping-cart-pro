@@ -18,9 +18,9 @@ function signAccessToken(userId, sessionId) {
 
 // Throws one of jsonwebtoken's errors when the token is forged or expired
 function verifyAccessToken(token) {
-    const { sub, sid } = jwt.verify(token, config.jwt.secret, { algorithms: ["HS256"] });
+    const { sub, sid, exp } = jwt.verify(token, config.jwt.secret, { algorithms: ["HS256"] });
 
-    return { userId: sub, sessionId: sid };
+    return { userId: sub, sessionId: sid, expiresAt: new Date(exp * 1000) };
 }
 
 // Browsers send the cookie; other clients send "Authorization: Bearer <token>".
