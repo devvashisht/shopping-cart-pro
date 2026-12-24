@@ -45,7 +45,7 @@ The test helper passes `runtimeAdapters: { os }` to `mongoose.connect`. Without 
 
 `e2e/csrf.js` starts a small server on another port as "another site" (same-site to the browser, so the `SameSite=Strict` cookie is sent) and checks that its auto-submitted forms can't add to the cart or log the user out, while our own page can.
 
-`e2e/session.js` deletes the `access_token` cookie, as the browser does when it expires, and checks that pages renew the login: on a click, on page load (the page and its socket usually share one refresh; a second is harmless), in three tabs held until all have sent the same refresh token, and after a 503 from `/refresh`. It also checks that a copied access token gets 401 after logout, and that "Logout all devices" logs out a second browser context.
+`e2e/session.js` deletes the `access_token` cookie, as the browser does when it expires, and checks that pages renew the login: on a click, on page load (the page and its socket usually share one refresh; a second is harmless), in three tabs held until all have sent the same refresh token, and after a 503 from `/refresh`. It also checks that a copied access token gets 401 after logout, that another open tab goes to login by itself while the tab that logged out shows no "expired" message, and that "Logout all devices" does the same to a second browser context.
 
 ## Environment
 
@@ -72,7 +72,7 @@ A reachable MongoDB is required; the server exits if the connection fails.
 ## Architecture
 
 - `app.js` - Express app: middleware, views, route mounting, 404 and error handlers. Exported without listening or connecting to MongoDB, so tests can import it
-- `socket.js` - `initSocket(httpServer)`: Socket.IO handshake (JWT and live session), `user:<id>` rooms, initial `cart:updated`
+- `socket.js` - `initSocket(httpServer)`: Socket.IO handshake (JWT, live session, existing user), `user:<id>` and `session:<id>` rooms, disconnect at the token's expiry, initial `cart:updated`
 - `config/index.js` - the validated, frozen config (`parseEnv(process.env)` from `config/env.js`)
 - `server.js` - entry point: loads `.env`, validates config, attaches Socket.IO and `app.set("io", io)`, registers `SIGTERM`/`SIGINT` handlers, connects to MongoDB, listens
 - `utils/shutdown.js` - `createShutdown({ app, server, io, closeDatabase, logger, timeoutMs, exit })`: sets `app.set("shuttingDown", true)`, `io.close()` (disconnects sockets, then `server.close()`), closes idle keep-alive connections every 100 ms, waits for requests in progress, closes the database, exits 0. Timeout or a second signal: `closeAllConnections()`, exit 1
@@ -124,7 +124,7 @@ Pages: `/products`, `/cart`, `/login`, `/register`. `/` redirects to `/products`
 - Login puts the token in the `access_token` cookie (`httpOnly`, `SameSite=Strict`, `Secure` in production, expires with the token), never in the response body. `utils/authCookie.js` is the only place that knows the cookies' names and attributes.
 - Login also creates a `Session` and sets the `refresh_token` cookie (`Path=/api/auth`, 7 days from login, never extended). The token is `<session id>.<secret>`; the database holds only the secret's SHA-256. `POST /api/auth/refresh` replaces it in one `findOneAndUpdate`, so it works once. The previous token within 10 s (another tab) gets an access token but no refresh token; any other wrong secret for a real session means a copy exists, and the session is deleted.
 - The access token carries the session ID in `sid`. `authenticateUser` and the socket handshake check on every use that the session exists, so deleting a session cancels its tokens at once. A valid signature alone is never enough.
-- `POST /api/auth/logout` deletes the session named by the refresh cookie or the access token, and both cookies. `POST /api/auth/logout-all` deletes all of the user's sessions. Sockets that are already open stay open (week 3, step 6).
+- `POST /api/auth/logout` deletes the session named by the refresh cookie or the access token, and both cookies. `POST /api/auth/logout-all` deletes all of the user's sessions. Both close the matching sockets with `closeSockets(req, room)`, and so does a refresh that finds a reused token. Any new code that ends a session must do the same.
 - In the socket handshake, only a bad token or an ended session may answer "Invalid or expired token": `cart-live.js` treats that message as a possible logout. A database error gets its own message.
 - Other clients send `Authorization: Bearer <token>`, or `auth: { token }` for sockets. That wins over the cookie: if the header is present, the cookie is ignored. Sockets join the room `user:<id>`.
 
@@ -132,9 +132,11 @@ Pages: `/products`, `/cart`, `/login`, `/register`. `/` redirects to `/products`
 
 - After add, update or remove, the controller emits `cart:updated` with the cart summary to `user:<id>` through `req.app.get("io")`. Each socket also gets one `cart:updated` on connect.
 - `cart-live.js` updates the nav badge `#cart-count` and re-dispatches the summary as a `window` `cart:updated` event; `cart.js` listens and calls `renderCart`. Page scripts load before the footer, so their listeners exist first.
+- The server closes a socket (`io server disconnect`) when its access token expires or its login ends. Socket.IO's client doesn't reconnect after that reason, so `cart-live.js` refreshes and reconnects, or goes to login. `Session.isLoggingOut()` stops the tab that logs out from treating it as an expired session.
+- After joining its rooms, a socket's session is checked a second time: a logout during the handshake couldn't find it.
 - Browser scripts are classic scripts sharing one global scope, so keep new shared scripts inside an IIFE.
 - The browser keeps only `user` in `localStorage`, a hint for what to show; scripts can't see the token. Never put a token in `localStorage`, a response body or a page.
-- `public/js/session.js` is loaded by the header right after the nav, before page scripts. It shows `[data-auth="user"]` or `[data-auth="guest"]` nav items (with the name in `#nav-user-name`), and exposes `window.Session`: `start(user)`, `clear()`, `isLoggedIn()`, `fetch(url, options)`, `refresh()` and `handleUnauthorized()`.
+- `public/js/session.js` is loaded by the header right after the nav, before page scripts. It shows `[data-auth="user"]` or `[data-auth="guest"]` nav items (with the name in `#nav-user-name`), and exposes `window.Session`: `start(user)`, `clear()`, `isLoggedIn()`, `fetch(url, options)`, `refresh()`, `logOut(sendRequest)`, `isLoggingOut()` and `handleUnauthorized()`.
 - Page scripts use `window.Session.fetch` for every request that needs a login, never plain `fetch`: on a 401 it refreshes (one shared request per page) and repeats the request once. Only a 401 from `/refresh` means logged out; other failures throw. `cart-live.js` does the same when the socket rejects the token.
 - On a 401 that remains, they call `window.Session.handleUnauthorized()`. It clears the session and redirects to `/login?expired=1` (not on `/login` or `/register`), where `auth.js` shows "Your session has expired".
 - `User.password` has `select: false`; use `.select("+password")` only to verify credentials.

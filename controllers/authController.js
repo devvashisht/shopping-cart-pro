@@ -112,14 +112,25 @@ async function loginUser(req, res, next) {
     }
 }
 
+// Closes the live connections that belong to an ended login: one session's,
+// or all of a user's. The rooms are joined in socket.js.
+function closeSockets(req, room) {
+    req.app.get("io")?.in(room).disconnectSockets(true);
+}
+
 // Swaps the refresh token for a new pair. Pages call this by themselves when
 // the access token has expired (public/js/session.js).
 async function refreshLogin(req, res, next) {
     try {
         const session = await refreshSession(readRefreshCookie(req.headers.cookie));
-        const user = session && (await User.exists({ _id: session.userId }));
+        const user = session?.userId && (await User.exists({ _id: session.userId }));
 
         if (!user) {
+            // A used token came back: the thief's connections must close too
+            if (session?.endedSessionId) {
+                closeSockets(req, `session:${session.endedSessionId}`);
+            }
+
             // A deleted user's session has no use any more
             await endSession(session?.refreshToken);
             clearAuthCookies(res);
@@ -162,8 +173,17 @@ function sessionIdFrom(req) {
 // do: the access token may have expired, and API clients have no other.
 async function logoutUser(req, res, next) {
     try {
-        await endSession(readRefreshCookie(req.headers.cookie));
-        await endSessionById(sessionIdFrom(req));
+        const fromRefreshToken = await endSession(readRefreshCookie(req.headers.cookie));
+        const fromAccessToken = sessionIdFrom(req);
+        await endSessionById(fromAccessToken);
+
+        // Usually the same session twice
+        for (const id of new Set([fromRefreshToken, fromAccessToken])) {
+            if (id) {
+                closeSockets(req, `session:${id}`);
+            }
+        }
+
         clearAuthCookies(res);
 
         res.status(200).json({
@@ -180,6 +200,7 @@ async function logoutUser(req, res, next) {
 async function logoutEverywhere(req, res, next) {
     try {
         await endAllSessions(req.user._id);
+        closeSockets(req, `user:${req.user._id}`);
         clearAuthCookies(res);
 
         res.status(200).json({

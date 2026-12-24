@@ -138,23 +138,34 @@ async function run() {
         await login(page, data);
         const copied = (await cookie("access_token")).value;
         assert.equal(await profileStatus(copied), 200);
+        const otherTab = await context.newPage();
+        await otherTab.goto(`${BASE_URL}/cart`);
+        await cartIsShown(otherTab, 2);
         await page.click("#logout-link");
         await page.waitForURL("**/login");
         assert.equal(await profileStatus(copied), 401);
         step("Logout: a copied access token stops working at once");
 
+        // Its live connection was closed, and that is how it noticed
+        await otherTab.waitForURL("**/login?expired=1");
+        await otherTab.close();
+        // This tab asked for it, so it must not say "your session has expired"
+        assert.equal(new URL(page.url()).search, "");
+        step("Logout: another open tab goes to login by itself");
+
         // A second browser context has its own cookies, like another device
         const phone = await (await browser.newContext()).newPage();
         phone.setDefaultTimeout(10000);
         await login(phone, data);
+        await phone.goto(`${BASE_URL}/cart`);
+        await cartIsShown(phone, 2);
         await login(page, data);
         await expireAccessToken();
         await page.click("#logout-all-link");
         await page.waitForURL("**/login");
         assert.equal(await cookie("refresh_token"), undefined);
-        await phone.goto(`${BASE_URL}/cart`);
         await phone.waitForURL("**/login?expired=1");
-        step("Logout on all devices: the other device is sent to login too");
+        step("Logout on all devices: the other device's open cart goes to login by itself");
 
         console.log("\nSession test passed.");
     } finally {

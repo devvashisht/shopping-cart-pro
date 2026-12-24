@@ -44,6 +44,15 @@
         }
     }
 
+    // The server closed the connection: the token expired, or the login ended,
+    // perhaps on another device. Renewing finds out which. (After a network
+    // problem or a restart the reason differs, and Socket.IO reconnects.)
+    socket.on("disconnect", (reason) => {
+        if (reason === "io server disconnect" && !window.Session.isLoggingOut()) {
+            renewAndReconnect();
+        }
+    });
+
     socket.on("connect_error", (error) => {
         // The server rejected the token (see socket.js): same as an HTTP 401
         if (

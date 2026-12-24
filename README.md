@@ -186,10 +186,11 @@ curl -s -X POST http://localhost:3000/api/cart/add \
 ## Real-time updates (Socket.IO)
 
 1. **Connect.** Every page loads `public/js/cart-live.js` from the footer. If a user is logged in, it connects with `io()`, and the browser sends the login cookie along. Other clients pass `auth: { token }`.
-2. **Authenticate.** The server verifies the JWT in the handshake and rejects the connection if the token is missing or invalid, or its session has ended. It then puts the socket in a private room named `user:<userId>`.
+2. **Authenticate.** The server verifies the JWT in the handshake and rejects the connection if the token is missing or invalid, or its session has ended. It then puts the socket in two private rooms, `user:<userId>` and `session:<sessionId>`.
 3. **Initial state.** On connect, the server immediately emits `cart:updated` with the user's current cart summary, so the badge is correct on page load.
 4. **Changes.** After a successful add, increase, decrease or remove, the cart controller emits `cart:updated` with the new summary to `user:<userId>`. Every tab and device of that user receives it. Other users don't.
 5. **Rendering.** `cart-live.js` updates the nav badge (`#cart-count`) and re-dispatches the summary as a browser `cart:updated` event. On `/cart`, `cart.js` listens for that event and redraws the table and total.
+6. **End.** The server closes the connection when its access token expires, or when the login ends, here or on another device. The page then renews the login and reconnects, or goes to `/login` if the login is over.
 
 | Event | Direction | Payload |
 |-------|-----------|---------|
@@ -205,7 +206,7 @@ The tab that made the change also renders straight from the HTTP response, so it
 npm test
 ```
 
-These 353 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 880 MB for version 8.3 on Windows), and later runs take a few seconds.
+These 361 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 880 MB for version 8.3 on Windows), and later runs take a few seconds.
 
 | File | Covers |
 |------|--------|
@@ -223,7 +224,7 @@ These 353 tests run against an in-memory MongoDB (mongodb-memory-server), so the
 | `tests/validation.test.js` | Schema validation: the 400 shape with every bad field listed, unknown fields dropped, 401 before 400, the `validate` middleware, and the 72-byte password limit |
 | `tests/errorHandler.test.js` | Malformed JSON (400), a body that is too large (413), a badly encoded URL (400), an unsupported charset (415); request bodies never logged; real errors still 500 |
 | `tests/caching.test.js` | Compression (brotli, gzip, none for tiny responses), versioned asset URLs cached for a year, `no-cache` for pages and wrong versions, `no-store` for the API, 304 for unchanged files |
-| `tests/socket.test.js` | Live updates with a real server and real Socket.IO clients: every tab of a user gets every change (WebSocket and polling), other users never do, a new tab gets the current cart, bad tokens are refused |
+| `tests/socket.test.js` | Live updates with a real server and real Socket.IO clients: every tab of a user gets every change (WebSocket and polling), other users never do, a new tab gets the current cart, bad tokens are refused, and a connection closes when its login ends or its token expires |
 | `tests/cart.test.js` | Every cart route: totals and subtotals, merging lines, stock limits, invalid quantities and IDs, missing carts and items, deleted products, separate carts per user, and the `cart:updated` emit after each change (with a fake `io`) |
 
 ### End-to-end browser test
@@ -252,7 +253,7 @@ Options:
 
 `e2e/csrf.js` (`npm run test:e2e:csrf`) logs in, opens a page of "another site" (a small server on another port) and checks that its forms can't change the cart or log the user out.
 
-`e2e/session.js` (`npm run test:e2e:session`) deletes the access token and checks that pages renew the login by themselves: on a click, on page load, in three tabs at once, and after a server error. It also checks that a copied token stops working at logout, and that "Logout all devices" logs out a second browser.
+`e2e/session.js` (`npm run test:e2e:session`) deletes the access token and checks that pages renew the login by themselves: on a click, on page load, in three tabs at once, and after a server error. It also checks that a copied token stops working at logout, that other open tabs go to login by themselves, and that "Logout all devices" logs out a second browser.
 
 On failure `cart-flow.js` saves `e2e/failure.png`. The test needs seeded products, and each run leaves its test user in the database.
 
@@ -286,7 +287,6 @@ shopping-cart/
 
 - **Stock is not reserved.** It is checked when adding or increasing, but never decremented. Two users can each add the last unit, and nothing is decremented at checkout because there is no checkout step.
 - **Pages aren't protected on the server.** The page routes don't check the login cookie. Only the API is protected. A logged-out visitor sees a "please login" message rather than a redirect.
-- **Logout doesn't close live connections.** A tab or client that is already connected keeps getting cart updates after a logout elsewhere.
 - **No way to create admins.** New users always get the `customer` role, and no route creates an admin. `/api/users/admin` only demonstrates role checks.
 - **Reseeding clears carts.** Running `node seedProduct.js` changes product IDs, which empties existing carts.
 - **Images need the internet.** The sample product images come from `placehold.co`.

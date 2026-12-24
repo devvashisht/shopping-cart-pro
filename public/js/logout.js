@@ -10,7 +10,7 @@
             event.preventDefault();
 
             try {
-                const response = await sendRequest();
+                const response = await window.Session.logOut(sendRequest);
 
                 // This login was over already, so the server couldn't tell
                 // whose devices to log out

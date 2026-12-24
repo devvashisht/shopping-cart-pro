@@ -118,6 +118,16 @@ The week 2 note says the critical ones are in `mongodb`/`mongoose`. They are in 
 - **Corrected from step 4:** `e2e/session.js` demanded exactly one refresh when a page opens. If the socket is refused just after the page's refresh has finished, a second one follows. It is harmless, so the test now accepts one or two.
 - **Cost:** one more small query per request that needs a login, at the same time as the one for the user. Not measured.
 
+### 6. Live connections end with the login (fixes #5)
+
+- The server closes a connection when its access token expires, at logout, at "Logout all devices", and when a used refresh token comes back. Each connection joins a room for its login, so the right ones can be found.
+- Open pages renew the login and reconnect by themselves. If the login is over, they go to the login page without a click.
+- A deleted user's token can't open a connection.
+- The session is checked again after joining the room, because a logout during the handshake couldn't find the connection.
+- Tests: 8 more in `tests/socket.test.js`; 7 failed on the old code. `e2e/session.js` checks an open tab and a second device. With real 4-second tokens, an idle tab in Chrome renewed 3 times in 13 seconds and still got live updates. 361 tests in all.
+- **Not done:** rate limits for socket events. The server listens to no events from browsers yet, so it stays open on the roadmap.
+- **Limit:** with several servers, a logout closes only the connections on its own server, until the Redis adapter in phase 5 (#1).
+
 ## What I learned
 
 - **Read where a finding is, not only how severe it is.** All 3 critical ones were in a test tool. `npm audit --omit=dev` shows what the running app is exposed to.
@@ -142,5 +152,9 @@ The week 2 note says the critical ones are in `mongodb`/`mongoose`. They are in 
 
 - **A signed token can't be taken back.** To cancel it, the server has to ask something that can change, here the session in the database.
 - **A new database call is a new way to fail.** The first version of the socket check reported a database error as an invalid token, which could have logged users out.
+
+- **A check at the door isn't enough for something that stays open.** Long-lived connections need an end that is tied to the login.
+- **Node's timers have a limit.** A `setTimeout` of more than about 24.8 days fires at once.
+- **Undo mocks after every test, not at the end of one.** A failing test never reaches its last line, and its mock leaks into the next tests.
 
 ## Open questions
