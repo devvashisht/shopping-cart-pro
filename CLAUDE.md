@@ -35,7 +35,7 @@ Run these from this folder, since `dotenv` loads `.env` from the current working
 
 `eslint.config.js` (flat config) gives Node globals to server code, browser globals plus `io` to `public/js/` (classic scripts), and Jest globals to `tests/`; `no-console` is an error except in `server.js`, `seedProduct.js`, `e2e/`, `demo/` and Jest's global setup. `eslint-config-prettier` turns off ESLint's style rules, so the two never disagree. `.prettierrc.json`: 4 spaces (2 in JSON), double quotes, semicolons, no trailing commas, 100 columns, `endOfLine: auto` (Windows checkouts are CRLF). `.prettierignore` skips `docs/`, Markdown and `views/` (Prettier can't parse EJS). Formatting-only commits go in `.git-blame-ignore-revs`.
 
-`npm test` never reads `.env`. `tests/globalSetup.js` starts one mongodb-memory-server for the run (60 s start limit, because a newly downloaded binary can start slowly the first time); each test file gets its own database through `tests/helpers/db.js` and is cleared after every test. `tests/setupEnv.js` sets a test `JWT_SECRET`, a placeholder `MONGO_URI` (never connected to), `CORS_ORIGINS=http://allowed.example` and very high rate limits (every Supertest request comes from 127.0.0.1); `tests/rateLimit.test.js` builds its own limiters with small limits. `tests/helpers/factory.js` creates users (with tokens signed like `loginUser`) and products directly in the database. `tests/socket.test.js` runs `app` and `initSocket` on a real server with `socket.io-client`; to prove an event did *not* arrive, trigger a later one and check it comes first, never sleep. Jest only looks in `tests/`, so `e2e/` is not picked up.
+`npm test` never reads `.env`. `tests/globalSetup.js` starts one mongodb-memory-server for the run (60 s start limit, because a newly downloaded binary can start slowly the first time); each test file gets its own database through `tests/helpers/db.js` and is cleared after every test. `tests/setupEnv.js` sets a test `JWT_SECRET`, a placeholder `MONGO_URI` (never connected to), `CORS_ORIGINS=http://allowed.example` and very high rate limits (every Supertest request comes from 127.0.0.1); `tests/rateLimit.test.js` builds its own limiters with small limits. `tests/helpers/factory.js` creates users (each with a `Session` and an access token for it) and products directly in the database; `signToken(userId)` without `sessionId` makes a token the server refuses. `tests/socket.test.js` runs `app` and `initSocket` on a real server with `socket.io-client`; to prove an event did *not* arrive, trigger a later one and check it comes first, never sleep. Jest only looks in `tests/`, so `e2e/` is not picked up.
 
 The test helper passes `runtimeAdapters: { os }` to `mongoose.connect`. Without it, the MongoDB driver's dynamic `import("os")` fails under Jest and the handshake is rejected with "Missing required sub-document 'driver'". Keep it when changing the connection code.
 
@@ -45,7 +45,7 @@ The test helper passes `runtimeAdapters: { os }` to `mongoose.connect`. Without 
 
 `e2e/csrf.js` starts a small server on another port as "another site" (same-site to the browser, so the `SameSite=Strict` cookie is sent) and checks that its auto-submitted forms can't add to the cart or log the user out, while our own page can.
 
-`e2e/session.js` deletes the `access_token` cookie, as the browser does when it expires, and checks that pages renew the login: on a click, on page load (one refresh for the page and its socket), in three tabs held until all have sent the same refresh token, and after a 503 from `/refresh`.
+`e2e/session.js` deletes the `access_token` cookie, as the browser does when it expires, and checks that pages renew the login: on a click, on page load (the page and its socket usually share one refresh; a second is harmless), in three tabs held until all have sent the same refresh token, and after a 503 from `/refresh`. It also checks that a copied access token gets 401 after logout, and that "Logout all devices" logs out a second browser context.
 
 ## Environment
 
@@ -72,7 +72,7 @@ A reachable MongoDB is required; the server exits if the connection fails.
 ## Architecture
 
 - `app.js` - Express app: middleware, views, route mounting, 404 and error handlers. Exported without listening or connecting to MongoDB, so tests can import it
-- `socket.js` - `initSocket(httpServer)`: Socket.IO JWT handshake, `user:<id>` rooms, initial `cart:updated`
+- `socket.js` - `initSocket(httpServer)`: Socket.IO handshake (JWT and live session), `user:<id>` rooms, initial `cart:updated`
 - `config/index.js` - the validated, frozen config (`parseEnv(process.env)` from `config/env.js`)
 - `server.js` - entry point: loads `.env`, validates config, attaches Socket.IO and `app.set("io", io)`, registers `SIGTERM`/`SIGINT` handlers, connects to MongoDB, listens
 - `utils/shutdown.js` - `createShutdown({ app, server, io, closeDatabase, logger, timeoutMs, exit })`: sets `app.set("shuttingDown", true)`, `io.close()` (disconnects sockets, then `server.close()`), closes idle keep-alive connections every 100 ms, waits for requests in progress, closes the database, exits 0. Timeout or a second signal: `closeAllConnections()`, exit 1
@@ -85,10 +85,11 @@ A reachable MongoDB is required; the server exits if the connection fails.
 - `middleware/requestLogger.js` - pino-http, mounted first: request ID (`X-Request-Id`, reused if safe), one log line per request, `req.log`
 - `middleware/security.js` - `helmet` (strict CSP; HSTS and `upgrade-insecure-requests` only in production) and `cors` (only `CORS_ORIGINS`), mounted right after the request logger
 - `middleware/csrf.js` - `refuseOtherSites`: 403 for any request except GET, HEAD and OPTIONS whose `Origin` isn't this server (`req.host`) or in `CORS_ORIGINS`; no `Origin` means not a browser, and passes. Mounted for every route, before the rate limits, so refused requests don't use up a visitor's login attempts
-- `middleware/rateLimit.js` - `createApiLimiter` (all `/api` except `/api/health`) and `createAuthLimiter` (`/api/auth` except `/refresh`, failed requests only); 429 with `{ success, message }`, `Retry-After` and `RateLimit` headers. Mounted before the body parsers. In-memory store
+- `middleware/rateLimit.js` - `createApiLimiter` (all `/api` except `/api/health`) and `createAuthLimiter` (`/api/auth` except `/refresh` and `/logout-all`, failed requests only); 429 with `{ success, message }`, `Retry-After` and `RateLimit` headers. Mounted before the body parsers. In-memory store
 - `middleware/caching.js` - `Cache-Control`: `revalidate` (`no-cache`, the default for pages and errors), `neverStore` (`no-store`, all `/api`), and `staticFiles` (`express.static`; one year `immutable` only when `?v=` matches the file's current hash, otherwise `no-cache`). `compression()` is mounted just before them in `app.js`
-- `utils/authCookie.js` - `setAuthCookie(res, token)`, `setRefreshCookie(res, token, expiresAt)`, `clearAuthCookies(res)`, `readAuthCookie(cookieHeader)` (used by `authenticateUser` and `socket.js`), `readRefreshCookie(cookieHeader)`
-- `utils/sessions.js` - `createSession(userId)`, `refreshSession(token)`, `endSession(token)`: the only code that touches `Session`
+- `utils/authCookie.js` - `setAuthCookie(res, token)`, `setRefreshCookie(res, token, expiresAt)`, `clearAuthCookies(res)`, `readAuthCookie(cookieHeader)` (used by `utils/accessToken.js` and `socket.js`), `readRefreshCookie(cookieHeader)`
+- `utils/accessToken.js` - `signAccessToken(userId, sessionId)`, `verifyAccessToken(token)`, `readAccessToken(req)`: the only code that signs or verifies JWTs
+- `utils/sessions.js` - `createSession(userId)`, `refreshSession(token)`, `isSessionActive(sessionId, userId)`, `endSession(refreshToken)`, `endSessionById(id)`, `endAllSessions(userId)`: the only code that touches `Session`
 - `utils/assets.js` - `asset(url)` for views and `fileVersion(path)`: the first 12 hex characters of the content's SHA-256, re-read only when the file's time or size changes
 - `middleware/validate.js` - `validate({ params, query, body })`: checks the request against zod schemas, puts the parsed values in `req.valid`, or answers 400 with `{ success, message, errors: [{ field, message }] }` (`message` is the first error)
 - `schemas/` - zod schemas for request input; `common.js` has `objectId(message)`, `productId` and `text(label)`
@@ -106,6 +107,7 @@ A reachable MongoDB is required; the server exits if the connection fails.
 |--------|------|------|
 | POST | `/api/auth/register`, `/api/auth/login`, `/api/auth/logout` | none |
 | POST | `/api/auth/refresh` | `refresh_token` cookie |
+| POST | `/api/auth/logout-all` | user |
 | GET | `/api/users/profile` | user |
 | GET | `/api/users/admin` | admin |
 | GET | `/api/products`, `/api/products/:id` | none |
@@ -121,7 +123,9 @@ Pages: `/products`, `/cart`, `/login`, `/register`. `/` redirects to `/products`
 - The user ID is stored in the JWT `sub` claim, signed and verified with HS256.
 - Login puts the token in the `access_token` cookie (`httpOnly`, `SameSite=Strict`, `Secure` in production, expires with the token), never in the response body. `utils/authCookie.js` is the only place that knows the cookies' names and attributes.
 - Login also creates a `Session` and sets the `refresh_token` cookie (`Path=/api/auth`, 7 days from login, never extended). The token is `<session id>.<secret>`; the database holds only the secret's SHA-256. `POST /api/auth/refresh` replaces it in one `findOneAndUpdate`, so it works once. The previous token within 10 s (another tab) gets an access token but no refresh token; any other wrong secret for a real session means a copy exists, and the session is deleted.
-- `POST /api/auth/logout` deletes the session and both cookies; the access token itself stays valid until it expires.
+- The access token carries the session ID in `sid`. `authenticateUser` and the socket handshake check on every use that the session exists, so deleting a session cancels its tokens at once. A valid signature alone is never enough.
+- `POST /api/auth/logout` deletes the session named by the refresh cookie or the access token, and both cookies. `POST /api/auth/logout-all` deletes all of the user's sessions. Sockets that are already open stay open (week 3, step 6).
+- In the socket handshake, only a bad token or an ended session may answer "Invalid or expired token": `cart-live.js` treats that message as a possible logout. A database error gets its own message.
 - Other clients send `Authorization: Bearer <token>`, or `auth: { token }` for sockets. That wins over the cookie: if the header is present, the cookie is ignored. Sockets join the room `user:<id>`.
 
 ## Real-time updates

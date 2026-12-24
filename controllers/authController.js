@@ -2,23 +2,20 @@ const mongoose = require("mongoose");
 
 const User = require("../models/User");
 const bcrypt = require("bcrypt");
-const jwt = require("jsonwebtoken");
-const config = require("../config");
-const { createSession, refreshSession, endSession } = require("../utils/sessions");
+const { signAccessToken, verifyAccessToken, readAccessToken } = require("../utils/accessToken");
+const {
+    createSession,
+    refreshSession,
+    endSession,
+    endSessionById,
+    endAllSessions
+} = require("../utils/sessions");
 const {
     setAuthCookie,
     setRefreshCookie,
     clearAuthCookies,
     readRefreshCookie
 } = require("../utils/authCookie");
-
-function signAccessToken(userId) {
-    return jwt.sign({}, config.jwt.secret, {
-        subject: userId.toString(),
-        expiresIn: config.jwt.expiresIn,
-        algorithm: "HS256"
-    });
-}
 
 // REGISTER USER
 async function registerUser(req, res, next) {
@@ -97,7 +94,7 @@ async function loginUser(req, res, next) {
         const session = await createSession(user._id);
 
         // In cookies, not in the body: page scripts must never see the tokens
-        setAuthCookie(res, signAccessToken(user._id));
+        setAuthCookie(res, signAccessToken(user._id, session.sessionId));
         setRefreshCookie(res, session.refreshToken, session.expiresAt);
 
         res.status(200).json({
@@ -133,7 +130,7 @@ async function refreshLogin(req, res, next) {
             });
         }
 
-        setAuthCookie(res, signAccessToken(user._id));
+        setAuthCookie(res, signAccessToken(user._id, session.sessionId));
 
         // Missing when another tab refreshed at the same moment: that tab's
         // answer sets the cookie
@@ -150,12 +147,23 @@ async function refreshLogin(req, res, next) {
     }
 }
 
-// Ends the session and deletes the cookies; a script can't delete them,
-// because they are httpOnly. Needs no login: an expired session must be able
-// to log out too. A copied access token still works until it expires.
+// The session named by the request's access token, if that is valid
+function sessionIdFrom(req) {
+    try {
+        return verifyAccessToken(readAccessToken(req)).sessionId;
+    } catch {
+        return undefined;
+    }
+}
+
+// Ends the session, which cancels its access tokens too, and deletes the
+// cookies; a script can't delete them, because they are httpOnly. Needs no
+// login: an expired session must be able to log out too. Either token will
+// do: the access token may have expired, and API clients have no other.
 async function logoutUser(req, res, next) {
     try {
         await endSession(readRefreshCookie(req.headers.cookie));
+        await endSessionById(sessionIdFrom(req));
         clearAuthCookies(res);
 
         res.status(200).json({
@@ -167,9 +175,26 @@ async function logoutUser(req, res, next) {
     }
 }
 
+// Every device of the user, this one included. For a lost phone, or a login
+// left open on someone else's computer.
+async function logoutEverywhere(req, res, next) {
+    try {
+        await endAllSessions(req.user._id);
+        clearAuthCookies(res);
+
+        res.status(200).json({
+            success: true,
+            message: "Logged out on all devices"
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
 module.exports = {
     registerUser,
     loginUser,
     refreshLogin,
-    logoutUser
+    logoutUser,
+    logoutEverywhere
 };

@@ -39,10 +39,14 @@ async function createSession(userId) {
         expiresAt: new Date(Date.now() + SESSION_MS)
     });
 
-    return { refreshToken: `${session._id}.${secret}`, expiresAt: session.expiresAt };
+    return {
+        sessionId: session._id,
+        refreshToken: `${session._id}.${secret}`,
+        expiresAt: session.expiresAt
+    };
 }
 
-// Returns { userId, refreshToken, expiresAt }, or null when the user has to
+// Returns { sessionId, userId, refreshToken, expiresAt }, or null when the user has to
 // log in again. refreshToken is missing when another tab just got it.
 async function refreshSession(token) {
     const presented = parseToken(token);
@@ -64,6 +68,7 @@ async function refreshSession(token) {
 
     if (rotated) {
         return {
+            sessionId: id,
             userId: rotated.user,
             refreshToken: `${id}.${secret}`,
             expiresAt: rotated.expiresAt
@@ -79,7 +84,7 @@ async function refreshSession(token) {
     // Another tab was a moment faster. Its answer already put the new
     // refresh token in the cookie both tabs share.
     if (session.previousTokenHash === tokenHash && now - session.rotatedAt < GRACE_MS) {
-        return { userId: session.user };
+        return { sessionId: id, userId: session.user };
     }
 
     // The session is real but the token was replaced before: there is a copy
@@ -87,6 +92,18 @@ async function refreshSession(token) {
     await Session.deleteOne({ _id: id });
 
     return null;
+}
+
+// Checked on every request with an access token. Without a session ID (a
+// token from before sessions) nothing matches, because _id is never missing.
+async function isSessionActive(sessionId, userId) {
+    const session = await Session.exists({
+        _id: sessionId ?? null,
+        user: userId,
+        expiresAt: { $gt: new Date() }
+    });
+
+    return session !== null;
 }
 
 // Needs the current token or the one before it, because a logout can cross
@@ -103,4 +120,20 @@ async function endSession(token) {
     }
 }
 
-module.exports = { createSession, refreshSession, endSession };
+// For a session ID from a verified access token
+async function endSessionById(sessionId) {
+    await Session.deleteOne({ _id: sessionId ?? null });
+}
+
+async function endAllSessions(userId) {
+    await Session.deleteMany({ user: userId });
+}
+
+module.exports = {
+    createSession,
+    refreshSession,
+    isSessionActive,
+    endSession,
+    endSessionById,
+    endAllSessions
+};

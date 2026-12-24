@@ -62,6 +62,7 @@ describe("page routes", () => {
         expect(res.text).toMatch(/<script src="\/js\/session\.js\?v=[0-9a-f]{12}"><\/script>/);
         expect(res.text).toContain('data-auth="guest"');
         expect(res.text).toContain('id="nav-user-name"');
+        expect(res.text).toContain('id="logout-all-link"');
         expect(res.text).toContain('id="cart-count"');
     });
 

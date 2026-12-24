@@ -3,13 +3,14 @@
 // through the instance stored with app.set("io", io).
 
 const { Server } = require("socket.io");
-const jwt = require("jsonwebtoken");
 
 const config = require("./config");
 const logger = require("./utils/logger");
 const { isOriginAllowed } = require("./utils/origin");
 const { getCartSummary } = require("./utils/cartSummary");
 const { readAuthCookie } = require("./utils/authCookie");
+const { verifyAccessToken } = require("./utils/accessToken");
+const { isSessionActive } = require("./utils/sessions");
 
 function initSocket(httpServer) {
     const io = new Server(httpServer, {
@@ -36,29 +37,37 @@ function initSocket(httpServer) {
         }
     });
 
-    // Reject connections without a valid JWT
-    io.use((socket, next) => {
-        try {
-            // Browsers send the login cookie with the handshake request.
-            // Other clients pass the token themselves, and that one wins.
-            const token =
-                socket.handshake.auth.token ?? readAuthCookie(socket.handshake.headers.cookie);
+    // Reject connections without a valid JWT, or whose user has logged out
+    io.use(async (socket, next) => {
+        // Browsers send the login cookie with the handshake request.
+        // Other clients pass the token themselves, and that one wins.
+        const token =
+            socket.handshake.auth.token ?? readAuthCookie(socket.handshake.headers.cookie);
 
-            if (!token) {
-                return next(new Error("Authentication token missing"));
-            }
-
-            const decoded = jwt.verify(token, config.jwt.secret, {
-                algorithms: ["HS256"]
-            });
-
-            // The login controller stores the user ID in the JWT subject (sub)
-            socket.data.userId = decoded.sub;
-
-            next();
-        } catch (error) {
-            next(new Error("Invalid or expired token"));
+        if (!token) {
+            return next(new Error("Authentication token missing"));
         }
+
+        let login;
+
+        try {
+            login = verifyAccessToken(token);
+        } catch {
+            return next(new Error("Invalid or expired token"));
+        }
+
+        try {
+            if (!(await isSessionActive(login.sessionId, login.userId))) {
+                return next(new Error("Invalid or expired token"));
+            }
+        } catch (error) {
+            // Not the token's fault: the page must not log the user out
+            logger.error({ err: error }, "Unable to check a socket's session");
+            return next(new Error("Unable to check the login"));
+        }
+
+        socket.data.userId = login.userId;
+        next();
     });
 
     io.on("connection", async (socket) => {

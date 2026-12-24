@@ -14,7 +14,9 @@ const sessionSchema = new mongoose.Schema(
         user: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "User",
-            required: true
+            required: true,
+            // To find all of a user's sessions when they log out everywhere
+            index: true
         },
 
         // Hashes only: reading the database must not be enough to log in

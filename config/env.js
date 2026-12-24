@@ -65,8 +65,9 @@ const schema = z
 
         JWT_SECRET: z.string({ error: "is required" }).min(1, "is required"),
 
-        // How long an access token works. Short, because a stolen one can't be
-        // taken back; pages renew it by themselves (utils/sessions.js).
+        // How long an access token works. Short, because a stolen one works
+        // until then or until its user logs out; pages renew it by themselves
+        // (utils/sessions.js).
         // jsonwebtoken treats a string without a unit as milliseconds.
         JWT_EXPIRES_IN: z
             .string()
