@@ -6,7 +6,8 @@ Each step of a week is built on its own branch and has an HTML page explaining w
 
 - **Week branch:** `week-NN-<topic>` collects the week's steps and is merged into `main` at the end of the week (tag `week-NN`).
 - **Step branch:** `week-NN/step-NN-<slug>` holds one step's commits, and is merged into the week branch with `--no-ff`. Step branches are kept and pushed, never deleted.
-- **Tag:** `week-NN-step-NN` marks the step branch's last commit.
+- **Tag:** `week-NN-step-NN` marks the step's last code commit.
+- **Branch README:** on GitHub, each step branch and finished week branch opens with a README about that change only. It is one commit after the tag and is never merged, so `main` keeps the README for the whole project.
 
 To see what one step changed:
 - `git log --oneline week-01-step-04..week-01/step-05-atomic-cart` lists its commits.

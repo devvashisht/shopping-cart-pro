@@ -19,7 +19,7 @@ Every step is built on its own branch, so the user can see exactly what one step
   - It holds the step's commits: code, tests, docs and the explainer page.
   - It is never deleted. Keeping it is the point.
 - **Finishing a step:** merge it into the week branch with `git merge --no-ff`. The merge commit marks where the step landed.
-- **Tags:** tag the step branch's last commit `week-NN-step-NN`, so the tag and the branch tip match.
+- **Tags:** tag the step branch's last code commit `week-NN-step-NN`. The branch README is one commit after the tag.
 - **Steps run in order.** Each step branch starts from the week branch after the previous step was merged.
 
 ## Where things go
@@ -39,6 +39,7 @@ Every step is built on its own branch, so the user can see exactly what one step
    - Run `git tag week-NN-step-NN` on the step branch's tip.
    - Run `git switch week-NN-<topic>`, then `git merge --no-ff week-NN/step-NN-<slug>`.
    - Run the tests again on the week branch.
+   - Then give the step branch its own README (see Branch README below).
 4. **Pushing:** push the step branch, the week branch and the tag, for example `git push origin week-NN/step-NN-<slug> week-NN-<topic> week-NN-step-NN`. The user has asked for every step branch to be pushed. Force-push only if the user asks.
 5. **Reporting:** give the user the commit, the branch, the tag and the artifact link.
 
@@ -48,6 +49,18 @@ If the user asks for the commit without the page, ask once whether to skip it fo
 - Merge the week branch into `main` and tag `main` `week-NN`. Tag `phase-N` too if the phase ends.
 - Push `main` and the tags.
 - Keep the week and step branches.
+- After the merge, give the week branch its own README too: one table row per step, linking to the step branches.
+
+## Branch README
+
+On GitHub, each step branch opens with a README about that step only. `main` keeps the README for the whole project.
+
+- Write it with the step and show it in full with the other changes, before asking for approval.
+- Commit it **after** the step is merged and tagged: `git switch week-NN/step-NN-<slug>`, replace `README.md`, commit "README for this branch: <title>", and push the branch. Never merge that commit: it would replace the project's README.
+- The step's own code commit still updates the project README (features, test count), as before.
+- Sections: title; week and step, and the problems it fixes; a note linking to the README on `main`; a short summary; The problem; How it works; What changed in the code (a table of files, a short key excerpt, a compare link between the previous tag and this one); Benefits; Proof; Limits; Try it; links to the previous and next step branches.
+- Use plain words and only this branch's change. Every file link must exist on the branch, and every number must come from the week note or a real run.
+- Add a "Next" link to the previous step's branch README in the same push.
 
 ## What the page contains
 
