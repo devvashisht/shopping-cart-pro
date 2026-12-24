@@ -6,7 +6,8 @@ Each step of a week is built on its own branch and has an HTML page explaining w
 
 - **Week branch:** `week-NN-<topic>` collects the week's steps and is merged into `main` at the end of the week (tag `week-NN`).
 - **Step branch:** `week-NN/step-NN-<slug>` holds one step's commits, and is merged into the week branch with `--no-ff`. Step branches are kept and pushed, never deleted.
-- **Tag:** `week-NN-step-NN` marks the step branch's last commit.
+- **Tag:** `week-NN-step-NN` marks the step's last code commit.
+- **Branch README:** on GitHub, each step branch and finished week branch opens with a README about that change only. It is one commit after the tag and is never merged, so `main` keeps the README for the whole project.
 
 To see what one step changed:
 - `git log --oneline week-01-step-04..week-01/step-05-atomic-cart` lists its commits.
@@ -30,3 +31,9 @@ The pages are written with the `step-explainer` skill in `.claude/skills/`.
 | 2 | 3 | Schema validation on every route | [step-03-schema-validation.html](week-02/step-03-schema-validation.html) | `week-02/step-03-schema-validation` | `week-02-step-03` | | [link](https://claude.ai/artifact/WAQpvLA3xvJ8kYbJFwczFn) |
 | 2 | 4 | Compression and browser caching | [step-04-compression-caching.html](week-02/step-04-compression-caching.html) | `week-02/step-04-compression-caching` | `week-02-step-04` | | [link](https://claude.ai/artifact/7zawegzy4H5r2tgbz9Emgc) |
 | 2 | 5 | Testing live updates with real sockets | [step-05-socket-tests.html](week-02/step-05-socket-tests.html) | `week-02/step-05-socket-tests` | `week-02-step-05` | | [link](https://claude.ai/artifact/TsuhyX75seFNRrzhz7k995) |
+| 3 | 1 | Package updates | [step-01-package-updates.html](week-03/step-01-package-updates.html) | `week-03/step-01-package-updates` | `week-03-step-01` | | [link](https://claude.ai/artifact/Nosemtoc3uTXDc7gcnFSVs) |
+| 3 | 2 | Login token in an httpOnly cookie | [step-02-httponly-cookie.html](week-03/step-02-httponly-cookie.html) | `week-03/step-02-httponly-cookie` | `week-03-step-02` | #6 | [link](https://claude.ai/artifact/GhryQofo7SgqQ6My1dswk5) |
+| 3 | 3 | CSRF protection | [step-03-csrf.html](week-03/step-03-csrf.html) | `week-03/step-03-csrf` | `week-03-step-03` | | [link](https://claude.ai/artifact/MYgCxZHueQXMyUkfi7dtcr) |
+| 3 | 4 | Short access token, rotating refresh token | [step-04-refresh-token.html](week-03/step-04-refresh-token.html) | `week-03/step-04-refresh-token` | `week-03-step-04` | | [link](https://claude.ai/artifact/1JnZPUCNkSZxMTaeS59YRx) |
+| 3 | 5 | Real logout, on one device or all | [step-05-real-logout.html](week-03/step-05-real-logout.html) | `week-03/step-05-real-logout` | `week-03-step-05` | #7 | [link](https://claude.ai/artifact/XtwmXtkRm9LYbkjprei5rv) |
+| 3 | 6 | Live connections end with the login | [step-06-socket-expiry.html](week-03/step-06-socket-expiry.html) | `week-03/step-06-socket-expiry` | `week-03-step-06` | #5 | [link](https://claude.ai/artifact/VPi37mGQPAAx6Q9MCZgkWW) |

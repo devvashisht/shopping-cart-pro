@@ -6,10 +6,7 @@ addButtons.forEach((button) => {
 
         const messageElement = document.getElementById(`message-${productId}`);
 
-        // Get JWT token
-        const token = localStorage.getItem("token");
-
-        if (!token) {
+        if (!window.Session.isLoggedIn()) {
             messageElement.textContent = "Please login before adding products.";
 
             return;
@@ -19,12 +16,11 @@ addButtons.forEach((button) => {
             button.disabled = true;
             button.textContent = "Adding...";
 
-            const response = await fetch("/api/cart/add", {
+            const response = await window.Session.fetch("/api/cart/add", {
                 method: "POST",
 
                 headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${token}`
+                    "Content-Type": "application/json"
                 },
 
                 body: JSON.stringify({
@@ -33,7 +29,7 @@ addButtons.forEach((button) => {
                 })
             });
 
-            // Expired or invalid token: clear it and go to login
+            // The login is over and couldn't be renewed: go to login
             if (response.status === 401) {
                 window.Session.handleUnauthorized();
                 return;

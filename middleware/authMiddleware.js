@@ -1,35 +1,38 @@
-const jwt = require("jsonwebtoken");
-
-const config = require("../config");
 const User = require("../models/User");
+const { verifyAccessToken, readAccessToken } = require("../utils/accessToken");
+const { isSessionActive } = require("../utils/sessions");
 
 async function authenticateUser(req, res, next) {
     try {
-        // Get Authorization header
-        const authHeader = req.headers.authorization;
+        const token = readAccessToken(req);
 
-        if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        if (!token) {
             return res.status(401).json({
                 success: false,
                 message: "Authentication token required"
             });
         }
 
-        // Extract token
-        const token = authHeader.split(" ")[1];
+        const { userId, sessionId } = verifyAccessToken(token);
 
-        // Verify JWT
-        const decoded = jwt.verify(token, config.jwt.secret, {
-            algorithms: ["HS256"]
-        });
-
-        // Find current user
-        const user = await User.findById(decoded.sub).select("_id name email role");
+        // Together, so the extra check adds next to no waiting time
+        const [active, user] = await Promise.all([
+            isSessionActive(sessionId, userId),
+            User.findById(userId).select("_id name email role")
+        ]);
 
         if (!user) {
             return res.status(401).json({
                 success: false,
                 message: "User no longer exists"
+            });
+        }
+
+        // Logged out, here or on another device
+        if (!active) {
+            return res.status(401).json({
+                success: false,
+                message: "Your session has ended. Please log in again."
             });
         }
 

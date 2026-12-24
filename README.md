@@ -54,7 +54,7 @@ cp .env.example .env
 |----------|----------|---------|-------------|
 | `MONGO_URI` | yes | | MongoDB connection string, e.g. `mongodb://127.0.0.1:27017/shopping-cart` |
 | `JWT_SECRET` | yes | | Long random string used to sign tokens |
-| `JWT_EXPIRES_IN` | no | `1h` | Token lifetime, in [`ms`](https://github.com/vercel/ms) format such as `1h` or `7d` |
+| `JWT_EXPIRES_IN` | no | `15m` | How long an access token works, such as `15m` or `1h`. Pages renew it by themselves for 7 days after login |
 | `PORT` | no | `3000` | HTTP port |
 
 One way to generate a secret:
@@ -93,11 +93,11 @@ Open http://localhost:3000/products, register at `/register`, log in at `/login`
 | `/login`, `/register` | Authentication forms |
 | `/` | Redirects to `/products` |
 
-The browser stores the JWT and the user in `localStorage` and sends the token with each API request. When logged in, the nav shows "Hi, <name>" and Logout; otherwise it shows Login and Register. If the API answers 401, or the socket rejects the token (for example because it expired), the browser clears the stored session and redirects to `/login` with a "session has expired" message. A token whose expiry time has already passed is cleared as soon as any page loads.
+Login sets two `httpOnly` cookies, which page scripts can't read. `access_token` is a JWT that lasts 15 minutes, and the browser sends it with every request. `refresh_token` goes only to `/api/auth`: when the access token has expired, the page swaps it for a new pair and repeats the request. Each refresh token works once, and the login ends 7 days after the password was typed. `localStorage` holds only the user's name and details, to choose what the nav shows. When logged in, the nav shows "Hi, <name>" and Logout; otherwise it shows Login and Register. If the login can't be renewed, the page forgets the user and redirects to `/login` with a "session has expired" message. Logout ends the session on the server, so copies of its tokens stop working at once, and deletes both cookies. "Logout all devices" does that for every login of the user.
 
 ## API
 
-All responses are JSON in the form `{ success, message?, data? }`. Login and register return `user` (and login also returns `token`) instead of `data`. Authenticated routes need this header:
+All responses are JSON in the form `{ success, message?, data? }`. Login and register return `user` instead of `data`. Authenticated routes need the `access_token` cookie that login sets, or this header, which wins if both are sent:
 
 ```
 Authorization: Bearer <token>
@@ -109,7 +109,10 @@ Authorization: Bearer <token>
 | GET | `/health/ready` | none | | Readiness: 200 with `data: { database: "connected" }`, or 503 when the database isn't connected or the server is shutting down |
 | GET | `/api/health` | none | | The original check, kept for existing callers: `{ "success": true, "message": "Shopping Cart API is running" }` |
 | POST | `/api/auth/register` | none | `{ name, email, password }` | Create a `customer` account. The password must be at least 8 characters and at most 72 bytes (bcrypt's limit). Returns 201, or 409 if the email is taken. |
-| POST | `/api/auth/login` | none | `{ email, password }` | Returns `{ token, user }`, or 401 for wrong credentials. |
+| POST | `/api/auth/login` | none | `{ email, password }` | Returns `{ user }` and sets the `access_token` and `refresh_token` cookies, or 401 for wrong credentials. |
+| POST | `/api/auth/refresh` | `refresh_token` cookie | | Sets a new pair of cookies. Returns 401 and deletes both when the session has ended or the token was already used. |
+| POST | `/api/auth/logout` | none | | Ends the session named by either cookie or by the `Authorization` header, and deletes both cookies. |
+| POST | `/api/auth/logout-all` | user | | Ends all of the user's sessions, on every device. |
 | GET | `/api/users/profile` | user | | The logged-in user |
 | GET | `/api/users/admin` | admin | | Example route restricted by role (403 for customers) |
 | GET | `/api/products` | none | | All products, newest first |
@@ -140,8 +143,8 @@ Prices are in Indian rupees (INR).
 Error status codes:
 
 - **400:** invalid input, an invalid ID, malformed JSON, or not enough stock
-- **401:** missing, invalid or expired token
-- **403:** wrong role
+- **401:** missing, invalid or expired token, or its session has ended
+- **403:** wrong role, or a `POST`, `PATCH` or `DELETE` sent by another website's page (CSRF protection: the `Origin` header must be this server or listed in `CORS_ORIGINS`)
 - **404:** product or cart item not found
 - **413:** request body over 100 KB
 - **500:** unexpected server error
@@ -170,22 +173,24 @@ On `SIGTERM` (a deploy, `docker stop`) or `SIGINT` (Ctrl+C), the server shuts do
 ### Example with curl
 
 ```bash
-TOKEN=$(curl -s -X POST http://localhost:3000/api/auth/login \
+# -c saves the login cookie in a file, -b sends it
+curl -s -c cookies.txt -X POST http://localhost:3000/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"you@example.com","password":"password123"}' | node -pe "JSON.parse(require('fs').readFileSync(0)).token")
+  -d '{"email":"you@example.com","password":"password123"}'
 
 curl -s -X POST http://localhost:3000/api/cart/add \
-  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -b cookies.txt -H "Content-Type: application/json" \
   -d '{"productId":"<id from /api/products>"}'
 ```
 
 ## Real-time updates (Socket.IO)
 
-1. **Connect.** Every page loads `public/js/cart-live.js` from the footer. If the browser has a token, it connects with `io({ auth: { token } })`.
-2. **Authenticate.** The server verifies the JWT in the handshake and rejects the connection if the token is missing or invalid. It then puts the socket in a private room named `user:<userId>`.
+1. **Connect.** Every page loads `public/js/cart-live.js` from the footer. If a user is logged in, it connects with `io()`, and the browser sends the login cookie along. Other clients pass `auth: { token }`.
+2. **Authenticate.** The server verifies the JWT in the handshake and rejects the connection if the token is missing or invalid, or its session has ended. It then puts the socket in two private rooms, `user:<userId>` and `session:<sessionId>`.
 3. **Initial state.** On connect, the server immediately emits `cart:updated` with the user's current cart summary, so the badge is correct on page load.
 4. **Changes.** After a successful add, increase, decrease or remove, the cart controller emits `cart:updated` with the new summary to `user:<userId>`. Every tab and device of that user receives it. Other users don't.
 5. **Rendering.** `cart-live.js` updates the nav badge (`#cart-count`) and re-dispatches the summary as a browser `cart:updated` event. On `/cart`, `cart.js` listens for that event and redraws the table and total.
+6. **End.** The server closes the connection when its access token expires, or when the login ends, here or on another device. The page then renews the login and reconnects, or goes to `/login` if the login is over.
 
 | Event | Direction | Payload |
 |-------|-----------|---------|
@@ -201,11 +206,15 @@ The tab that made the change also renders straight from the HTTP response, so it
 npm test
 ```
 
-These 278 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 100 MB), and later runs take a few seconds.
+These 361 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 880 MB for version 8.3 on Windows), and later runs take a few seconds.
 
 | File | Covers |
 |------|--------|
 | `tests/auth.test.js` | Register and login: success, password hashing, email normalisation, missing or invalid fields, short passwords, duplicate emails, wrong credentials, the token's subject, algorithm and expiry |
+| `tests/authCookie.test.js` | The login cookie: its attributes and expiry, no token in the response body, requests authenticated by cookie, the header winning over the cookie, logout deleting it |
+| `tests/refreshToken.test.js` | Login renewal: new tokens each time, a used token ends the session, parallel requests from several tabs, expired sessions and deleted users, only hashes in the database, logout |
+| `tests/logout.test.js` | Logout cancels copied access tokens at once, on one device or all; other devices and users are left alone; tokens without a live session are refused |
+| `tests/csrf.test.js` | CSRF: changing requests from another site, subdomain or port are refused with 403; our own pages, allowlisted sites and non-browser clients work |
 | `tests/authMiddleware.test.js` | 401 for missing, malformed, expired, wrongly signed, `alg: none` and HS512 tokens, and for deleted users; 403 for a customer on the admin route; 401 on every cart route without a token |
 | `tests/products.test.js` | Product list (empty, newest first, public) and product detail (found, 404, invalid ID) |
 | `tests/pages.test.js` | `/` redirect, `/api/health`, product list page contents and HTML escaping, the other pages render, nav markup, removed test pages return 404 |
@@ -215,7 +224,7 @@ These 278 tests run against an in-memory MongoDB (mongodb-memory-server), so the
 | `tests/validation.test.js` | Schema validation: the 400 shape with every bad field listed, unknown fields dropped, 401 before 400, the `validate` middleware, and the 72-byte password limit |
 | `tests/errorHandler.test.js` | Malformed JSON (400), a body that is too large (413), a badly encoded URL (400), an unsupported charset (415); request bodies never logged; real errors still 500 |
 | `tests/caching.test.js` | Compression (brotli, gzip, none for tiny responses), versioned asset URLs cached for a year, `no-cache` for pages and wrong versions, `no-store` for the API, 304 for unchanged files |
-| `tests/socket.test.js` | Live updates with a real server and real Socket.IO clients: every tab of a user gets every change (WebSocket and polling), other users never do, a new tab gets the current cart, bad tokens are refused |
+| `tests/socket.test.js` | Live updates with a real server and real Socket.IO clients: every tab of a user gets every change (WebSocket and polling), other users never do, a new tab gets the current cart, bad tokens are refused, and a connection closes when its login ends or its token expires |
 | `tests/cart.test.js` | Every cart route: totals and subtotals, merging lines, stock limits, invalid quantities and IDs, missing carts and items, deleted products, separate carts per user, and the `cart:updated` emit after each change (with a fake `io`) |
 
 ### End-to-end browser test
@@ -233,7 +242,7 @@ npm run test:e2e       # in another
 4. checks that the second tab and the nav badge update live
 5. increases, decreases and removes the item, checking both tabs
 6. checks the nav shows the signed-in user
-7. swaps in a forged token and checks the browser is sent to login with the session cleared
+7. swaps in a forged cookie, without a refresh token, and checks the browser is sent to login with the session cleared, then logs in again and checks that logout deletes the cookie
 8. checks that `/` redirects to `/products`
 
 Options:
@@ -242,7 +251,11 @@ Options:
 - `SLOW_MO=<ms>` changes the delay between steps (the default is 1000 when the browser is visible).
 - `BASE_URL` points the test at another server.
 
-On failure it saves `e2e/failure.png`. The test needs seeded products, and each run leaves its test user in the database.
+`e2e/csrf.js` (`npm run test:e2e:csrf`) logs in, opens a page of "another site" (a small server on another port) and checks that its forms can't change the cart or log the user out.
+
+`e2e/session.js` (`npm run test:e2e:session`) deletes the access token and checks that pages renew the login by themselves: on a click, on page load, in three tabs at once, and after a server error. It also checks that a copied token stops working at logout, that other open tabs go to login by themselves, and that "Logout all devices" logs out a second browser.
+
+On failure `cart-flow.js` saves `e2e/failure.png`. The test needs seeded products, and each run leaves its test user in the database.
 
 ## Project structure
 
@@ -253,12 +266,15 @@ shopping-cart/
 ├── socket.js               Socket.IO setup: JWT handshake, per-user rooms
 ├── seedProduct.js          Replaces all products with 4 samples (destructive)
 ├── config/db.js            Mongoose connection
-├── models/                 User, Product, Cart (one per user)
+├── models/                 User, Product, Cart (one per user), Session (one per login)
 ├── controllers/            auth, product and cart logic
 ├── routes/                 API routes and EJS page routes
-├── middleware/             Auth, validation, rate limits, security headers, caching, logging, error handler
+├── middleware/             Auth, validation, rate limits, security headers, CSRF check, caching, logging, error handler
 ├── schemas/                zod schemas for request bodies and URL parameters
 ├── utils/cartSummary.js    Builds the cart summary used by the API and sockets
+├── utils/sessions.js       Creates, renews and ends login sessions
+├── utils/accessToken.js    Signs, checks and reads access tokens
+├── utils/authCookie.js     Sets, deletes and reads the login cookies
 ├── utils/assets.js         Versioned URLs for scripts and styles (`?v=<content hash>`)
 ├── views/                  EJS pages and header/footer partials
 ├── public/css, public/js   Styles and one browser script per page; cart-live.js holds the socket
@@ -270,11 +286,8 @@ shopping-cart/
 ## Known limitations
 
 - **Stock is not reserved.** It is checked when adding or increasing, but never decremented. Two users can each add the last unit, and nothing is decremented at checkout because there is no checkout step.
-- **Pages aren't protected on the server.** The token lives in `localStorage`, so the server can't tell who is viewing `/cart` or `/products`. Only the API is protected. A logged-out visitor sees a "please login" message rather than a redirect.
-- **Tokens can be read by scripts.** Keeping the JWT in `localStorage` exposes it to any script running on the page. An `httpOnly` cookie would be safer.
-- **No refresh tokens.** Tokens expire after `JWT_EXPIRES_IN` (1 hour by default). The user is then sent to the login page and has to log in again.
+- **Pages aren't protected on the server.** The page routes don't check the login cookie. Only the API is protected. A logged-out visitor sees a "please login" message rather than a redirect.
 - **No way to create admins.** New users always get the `customer` role, and no route creates an admin. `/api/users/admin` only demonstrates role checks.
-- **Socket.IO CORS is open.** It allows any origin (`*`). Connections still need a valid JWT.
 - **Reseeding clears carts.** Running `node seedProduct.js` changes product IDs, which empties existing carts.
 - **Images need the internet.** The sample product images come from `placehold.co`.
 

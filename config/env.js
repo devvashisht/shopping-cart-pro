@@ -65,11 +65,14 @@ const schema = z
 
         JWT_SECRET: z.string({ error: "is required" }).min(1, "is required"),
 
-        // jsonwebtoken treats a string without a unit as milliseconds
+        // How long an access token works. Short, because a stolen one works
+        // until then or until its user logs out; pages renew it by themselves
+        // (utils/sessions.js).
+        // jsonwebtoken treats a string without a unit as milliseconds.
         JWT_EXPIRES_IN: z
             .string()
             .regex(/^\d+(s|m|h|d)$/, "must be a number with a unit: s, m, h or d (e.g. 15m, 1h)")
-            .default("1h")
+            .default("15m")
     })
     .superRefine((env, ctx) => {
         // HS256 needs a long random secret to resist brute force; allow a

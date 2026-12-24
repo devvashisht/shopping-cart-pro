@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Week 3 Step 4: Short access token, rotating refresh token</title>
+<meta name="claude:search" content="An illustrated explainer of refresh token rotation in a Node.js Express app with MongoDB sessions and httpOnly cookies. A diagram shows each refresh token working once and a stolen copy ending the session. Covers the 15-minute access token, two tabs refreshing at once, a grace period, hashing tokens, and renewing a login in the browser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical explainer for someone learning, calm and exact
+   IDEA a survey map: the parts of the system as places, requests as routes between them
+   PICTURE one diagram of the mechanism, before against after
+   COLOUR land white-green ground, sea blue bands, contour brown for before, magenta for after
+   TYPE Overpass 800 + Overpass, Overpass Mono for code
+   LAYOUT title, finding and diagram first; then bands of text beside code, stacked under 760px */
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--ink:light-dark(#13242e,#e4edef);--sea:light-dark(#bfe3ee,#123642);--soft:light-dark(#4a5d66,#9fb3ba);--line:light-dark(#d3dcd6,#24404b);--brown:light-dark(#a8551b,#e0874a);--mag:light-dark(#d6127e,#ff5aac);--code:light-dark(#f1f4ea,#0a161c);--panel:light-dark(#ffffff,#112630)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Overpass,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+.sea{background:var(--sea)}
+h1{font-weight:800;font-size:clamp(32px,4.6vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance;max-width:20ch}
+h2{font-weight:800;font-size:clamp(24px,2.6vw,30px);line-height:1.15;letter-spacing:-.01em;margin:0 0 12px;text-wrap:balance}
+h3{font-size:18px;margin:22px 0 6px}
+p{margin:0 0 12px;max-width:68ch}
+.lede{font-size:clamp(17px,1.6vw,19px);max-width:62ch}
+.nav{display:flex;gap:6px 18px;flex-wrap:wrap;margin-top:18px;font-size:15px}
+.nav a{color:var(--ink);text-decoration-color:var(--mag);text-underline-offset:3px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:22px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px 16px 10px}
+.card h3{margin:0 0 2px}
+.card .sub{color:var(--soft);font-size:15px;margin-bottom:6px}
+figure{margin:0}
+figcaption{color:var(--soft);font-size:15px;margin-top:6px}
+svg.dia{width:100%;height:auto;display:block;font-family:Overpass,sans-serif}
+.bad{color:var(--brown)}
+.good{color:var(--mag)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+pre{background:var(--code);border:1px solid var(--line);border-radius:6px;padding:12px 14px;font:14px/1.5 "Overpass Mono",ui-monospace,monospace;overflow-x:auto;margin:8px 0 12px}
+code{font-family:"Overpass Mono",ui-monospace,monospace;font-size:.9em;overflow-wrap:anywhere}
+pre code{font-size:inherit;overflow-wrap:normal}
+.k{color:var(--mag)}
+.c{color:var(--soft)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;border-bottom:2px solid var(--ink)}
+td.x{color:var(--brown)}
+td.v{color:var(--mag)}
+ol.steps{padding-left:22px;margin:6px 0 12px;max-width:68ch}
+ol.steps li{margin-bottom:6px}
+.note{border-left:3px solid var(--mag);padding:2px 0 2px 14px;margin:14px 0;max-width:68ch}
+.copy{font:600 14px Overpass,sans-serif;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:8px 12px;min-height:40px;cursor:pointer}
+.copy:focus-visible,.nav a:focus-visible{outline:2px solid var(--mag);outline-offset:2px}
+.foot{color:var(--soft);font-size:15px}
+@media(max-width:760px){.pair,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);text-align:left;color:var(--soft)}}
+@media(max-width:600px){svg.dia{min-width:680px}.stack td{display:flow-root;padding-left:7em;text-align:left}.stack td::before{float:left;width:6.5em;margin-left:-7em}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+<div class="wrap">
+<h1>A stolen login token now stops working within 15 minutes</h1>
+<p class="lede">The token sent with every request used to last an hour, and when it ran out the user had to log in again. Now it lasts <b>15 minutes</b>, and pages renew it by themselves for 7 days with a second token that <b>works only once</b>. If a used one comes back, someone has a copy, and the login ends. All 338 tests and the four browser tests pass.</p>
+<figure class="card">
+<div class="scroll">
+<svg class="dia" viewBox="0 0 900 370" role="img" aria-label="Refresh token 1 is swapped for token 2, and token 2 for token 3. When the used token 1 is sent again later, the server ends the session, so token 3 stops working too.">
+<defs><marker id="a8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="context-stroke"/></marker></defs>
+<text x="20" y="28" font-size="17" font-weight="800" fill="currentColor">One session, a new refresh token each time</text>
+<g fill="var(--panel)" stroke="var(--mag)" stroke-width="2"><rect x="20" y="60" width="180" height="80" rx="6"/><rect x="340" y="60" width="180" height="80" rx="6"/><rect x="660" y="60" width="180" height="80" rx="6"/></g>
+<g font-size="15" font-weight="800" fill="currentColor"><text x="36" y="92">Refresh token 1</text><text x="356" y="92">Refresh token 2</text><text x="676" y="92">Refresh token 3</text></g>
+<g font-size="13" fill="currentColor"><text x="36" y="118">from the login</text><text x="356" y="118">15 minutes later</text><text x="676" y="118">15 minutes later</text></g>
+<g stroke="var(--mag)" stroke-width="2"><line x1="204" y1="100" x2="336" y2="100" marker-end="url(#a8)"/><line x1="524" y1="100" x2="656" y2="100" marker-end="url(#a8)"/></g>
+<g font-size="13" font-weight="600" fill="var(--mag)" text-anchor="middle"><text x="268" y="88">used, replaced</text><text x="588" y="88">used, replaced</text></g>
+<line x1="110" y1="144" x2="110" y2="246" stroke="var(--brown)" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#a8)"/>
+<text x="124" y="200" font-size="13" font-weight="600" fill="var(--brown)">stolen copy</text>
+<rect x="20" y="250" width="180" height="80" rx="6" fill="var(--panel)" stroke="var(--brown)" stroke-width="2"/>
+<text x="36" y="282" font-size="15" font-weight="800" fill="currentColor">Thief</text><text x="36" y="308" font-size="13" fill="currentColor">sends token 1 again</text>
+<line x1="204" y1="290" x2="336" y2="290" stroke="var(--brown)" stroke-width="2" marker-end="url(#a8)"/>
+<rect x="340" y="250" width="500" height="80" rx="6" fill="var(--sea)" stroke="var(--mag)" stroke-width="3"/>
+<text x="356" y="282" font-size="15" font-weight="800" fill="currentColor">Already used: the server ends the session</text>
+<text x="356" y="308" font-size="13" fill="currentColor">The thief gets 401. Token 3 stops working too, so the user logs in again.</text>
+</svg>
+</div>
+<figcaption>The server can't tell which of the two is the thief. It only sees that there are two, so it ends the session for both.</figcaption>
+</figure>
+<nav class="nav" aria-label="Sections"><a href="#expected">Expected and delivered</a><a href="#before">What was wrong</a><a href="#changed">What changed</a><a href="#how">How it works</a><a href="#why">Why it's useful</a><a href="#proof">Proof</a><a href="#run">Run it</a><a href="#lessons">Lessons</a></nav>
+</div>
+</header>
+
+<section class="band sea" id="expected">
+<div class="wrap">
+<h2>Expected and delivered</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Plan said</th><th>Delivered</th><th>Difference</th></tr></thead>
+<tbody>
+<tr><td>Access token drops to 15 minutes</td><td>New default of <code>JWT_EXPIRES_IN</code></td><td>A value in your own <code>.env</code> still wins</td></tr>
+<tr><td>Refresh token in a cookie, sent only to <code>/api/auth</code>, works once</td><td><code>POST /api/auth/refresh</code></td><td>None</td></tr>
+<tr><td>A <code>Session</code> in MongoDB stores only its hash</td><td><code>models/Session.js</code></td><td>None</td></tr>
+<tr><td>Grace period for two tabs, with a parallel test</td><td>10 seconds, tested with 5 parallel requests and 3 real tabs</td><td>None</td></tr>
+<tr><td>Logout ends the session (step 5)</td><td>Logout already ends the session here</td><td>Moved up. Otherwise a copied refresh token would have survived logout for up to 7 days</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band" id="before">
+<div class="wrap two">
+<div>
+<h2>What was wrong</h2>
+<p>With one token, its lifetime is a bad bargain. <b class="bad">Long</b> helps a thief. <b class="bad">Short</b> annoys the user, who has to type the password again each time.</p>
+<p>Two tokens split the job. The one that travels with every request is short-lived. The strong one travels rarely, to one address, and is checked in the database each time.</p>
+</div>
+<div>
+<pre><code><span class="c">// before: one token, one hour, then log in again</span>
+const token = jwt.sign({}, config.jwt.secret, {
+  subject: user._id.toString(),
+  <span class="bad">expiresIn: config.jwt.expiresIn</span>,  <span class="c">// "1h"</span>
+  algorithm: "HS256"
+});
+setAuthCookie(res, token);</code></pre>
+</div>
+</div>
+</section>
+
+<section class="band sea" id="changed">
+<div class="wrap">
+<h2>What changed</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>File</th><th>What it does now</th></tr></thead>
+<tbody>
+<tr><td><code>models/Session.js</code></td><td>New. One login on one device. MongoDB deletes it when it expires (a TTL index)</td></tr>
+<tr><td><code>utils/sessions.js</code></td><td>New. Creates, renews and ends sessions</td></tr>
+<tr><td><code>controllers/authController.js</code></td><td>Login starts a session, <code>/refresh</code> renews it, logout ends it</td></tr>
+<tr><td><code>utils/authCookie.js</code></td><td>Knows both cookies</td></tr>
+<tr><td><code>middleware/rateLimit.js</code></td><td>Refreshes don't count as login attempts</td></tr>
+<tr><td><code>public/js/session.js</code></td><td><code>Session.fetch</code>: on a 401, renew and try once more</td></tr>
+<tr><td><code>public/js/cart-live.js</code></td><td>A refused socket renews the login and reconnects</td></tr>
+</tbody>
+</table>
+</div>
+<pre><code><span class="c">// utils/sessions.js, shortened: check and replace in one database step</span>
+const rotated = await Session.findOneAndUpdate(
+  { _id: id, <span class="k">tokenHash</span>, expiresAt: { $gt: now } },
+  { $set: { tokenHash: hash(secret), previousTokenHash: tokenHash, rotatedAt: now } }
+);
+if (rotated) return { userId, refreshToken: `${id}.${secret}`, expiresAt };
+
+<span class="c">// Another tab was a moment faster</span>
+if (session.previousTokenHash === tokenHash &amp;&amp; <span class="k">now - session.rotatedAt &lt; GRACE_MS</span>) {
+  return { userId: session.user };
+}
+
+<span class="c">// The token was replaced before: there is a copy</span>
+await Session.deleteOne({ _id: id });</code></pre>
+</div>
+</section>
+
+<section class="band" id="how">
+<div class="wrap two">
+<div>
+<h2>How it works</h2>
+<ol class="steps">
+<li>After 15 minutes the browser drops the access cookie. The next request gets 401.</li>
+<li><code>Session.fetch</code> calls <code>/api/auth/refresh</code>. The browser adds the refresh cookie.</li>
+<li>The server swaps the refresh token for a new one and sets both cookies.</li>
+<li>The page repeats the request. The user sees nothing of this.</li>
+</ol>
+<h3>Why a hash in the database?</h3>
+<p>Someone who reads the database, for example from a lost backup, finds nothing they can log in with. The token is 32 random bytes, so a fast SHA-256 is enough. <code>bcrypt</code> is slow on purpose, for passwords that people can guess.</p>
+</div>
+<div>
+<h3>Two tabs at the same moment</h3>
+<p>Tabs share their cookies, so both send the same token. That looks exactly like theft. The second one gets a new access token if it arrives within 10 seconds, but no new refresh token: the first tab's answer already put that in the shared cookie.</p>
+<h3>Why 7 days, and not extended?</h3>
+<p>The session ends 7 days after the password was typed, however often it is renewed. Otherwise a thief could keep it alive for ever.</p>
+<h3>Which errors log the user out?</h3>
+<p>Only a 401 from <code>/refresh</code>. If the server has a problem, the page says so and the login stays.</p>
+</div>
+</div>
+</section>
+
+<section class="band sea" id="why">
+<div class="wrap two">
+<div>
+<h2>Why it's useful</h2>
+<ul>
+<li>A stolen access token is worth 15 minutes instead of an hour.</li>
+<li>Users stay logged in for a week instead of an hour.</li>
+<li>Reuse of a stolen refresh token is noticed, stopped and logged.</li>
+<li>There is now a list of logins in the database, so step 5 can end them.</li>
+</ul>
+</div>
+<div>
+<h3>Costs and what's not solved</h3>
+<ul>
+<li>One extra request every 15 minutes of use, and one small document per login.</li>
+<li>After logout, a copied <b>access</b> token still works until it expires. Step 5 closes that.</li>
+<li>Theft is noticed only when both sides use the token. If the user never comes back, the thief keeps the session until day 7.</li>
+<li>If the network drops the answer to a refresh, the browser keeps the used token, and the next renewal logs the user out.</li>
+</ul>
+</div>
+</div>
+</section>
+
+<section class="band" id="proof">
+<div class="wrap">
+<h2>Proof</h2>
+<p>The tests came first: <b>21 failed on the old code</b>, 19 of them in the new <code>tests/refreshToken.test.js</code>. All 338 tests pass now, with lint and the format check.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>In Chrome, access cookie deleted</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>Click "Add to Cart"</td><td class="v">Renewed, product added</td></tr>
+<tr><td>Open the cart page</td><td class="v">Cart and live updates work, with one renewal for both</td></tr>
+<tr><td>Three tabs renew at the same moment</td><td class="v">All stay logged in</td></tr>
+<tr><td><code>/refresh</code> answers 503</td><td class="v">Error message, still logged in, next click works</td></tr>
+<tr><td>Refresh cookie gone too</td><td class="v">Sent to login</td></tr>
+</tbody>
+</table>
+</div>
+<p>Deleting the cookie stands for the 15 minutes passing, because the browser does the same when it expires. A separate check left the page while a slow server was answering a refresh: the new cookie was stored with <code>keepalive</code>, and lost without it.</p>
+</div>
+</section>
+
+<section class="band sea" id="run">
+<div class="wrap two">
+<div>
+<h2>Run it yourself</h2>
+<pre><code>npx jest tests/refreshToken.test.js --verbose
+
+npm run dev
+<span class="c"># in another terminal</span>
+npm run test:e2e:session</code></pre>
+<p>Or by hand: log in, then open DevTools, Application, Cookies. Delete <code>access_token</code> and add a product. In the Network tab you see <code>add</code> with 401, <code>refresh</code> with 200, then <code>add</code> with 200.</p>
+</div>
+<div id="lessons">
+<h2>Lessons and mistakes</h2>
+<ul>
+<li><b>Normal use can look like an attack.</b> Two tabs and a thief send the same bytes. Only the timing tells them apart, so the grace period is a compromise.</li>
+<li><b>Limits can hit the wrong people.</b> Refreshes sat behind the login rate limit. A colleague's wrong passwords on the same network would have logged everyone out.</li>
+<li><b>A request can die with its page.</b> Without <code>keepalive: true</code>, clicking a link during a refresh lost the new token.</li>
+<li><b>A test can pass for a new reason.</b> <code>e2e/cart-flow.js</code> expected a forged access token to end at the login page. Now it is simply renewed, so that test removes the refresh token first.</li>
+</ul>
+</div>
+</div>
+<p class="foot wrap">Week 3, step 4: Short access token, rotating refresh token. Branch <code>week-03/step-04-refresh-token</code>, tag <code>week-03-step-04</code>, 23 December 2026.</p>
+</section>
+
+</body>
+</html>
