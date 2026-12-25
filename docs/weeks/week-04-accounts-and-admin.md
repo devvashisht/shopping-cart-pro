@@ -55,7 +55,21 @@ Finish phase 2:
 
 ## What changed
 
+### 1. Audit log
+
+- `models/AuditEvent.js`: one document per action, with the user, IP address, request ID and time. MongoDB deletes it after 90 days (**added to the plan**: IP addresses are personal data).
+- Recorded: `register`, `login`, `login_failed`, `logout`, `logout_all` and `token_reuse` (a used refresh token came back).
+- `utils/audit.js`: `recordEvent` is the only code that writes events. If saving fails, the user's request still succeeds and the server log gets an error.
+- A failed login with an unknown email is recorded without the email, because people sometimes type their password there.
+- `utils/sessions.js` deletes a session with `findOneAndDelete`, which also tells whose it was. The browser sends two tokens at logout; only the call that really ended the session gets an answer, so there is one event.
+- Tests: `tests/audit.test.js` (13), written first; 11 failed on the old code, and the other 2 check what must not be recorded. 374 tests in all.
+- **Limits:** there is no page to read the events, and anyone who can write to the database can change them. The extra write per action wasn't measured.
+
 ## What I learned
+
+- **A server log and an audit log answer different questions.** The first says how the app is doing, the second what people did. A shared request ID connects them.
+- **Decide what happens when the record can't be saved.** This shop lets the user in and reports the problem. A bank might refuse instead.
+- **Delete and learn what was deleted in one step.** `deleteOne` says only how many; `findOneAndDelete` returns the document, and only one of several parallel requests gets it.
 
 ## Open questions
 

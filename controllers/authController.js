@@ -16,6 +16,7 @@ const {
     clearAuthCookies,
     readRefreshCookie
 } = require("../utils/authCookie");
+const { recordEvent } = require("../utils/audit");
 
 // REGISTER USER
 async function registerUser(req, res, next) {
@@ -43,6 +44,8 @@ async function registerUser(req, res, next) {
             email,
             password: hashedPassword
         });
+
+        await recordEvent(req, "register", user._id);
 
         res.status(201).json({
             success: true,
@@ -75,6 +78,9 @@ async function loginUser(req, res, next) {
         const user = await User.findOne(mongoose.sanitizeFilter({ email })).select("+password");
 
         if (!user) {
+            // Without the email: people sometimes type their password there
+            await recordEvent(req, "login_failed");
+
             return res.status(401).json({
                 success: false,
                 message: "Invalid email or password"
@@ -85,6 +91,8 @@ async function loginUser(req, res, next) {
         const isPasswordValid = await bcrypt.compare(password, user.password);
 
         if (!isPasswordValid) {
+            await recordEvent(req, "login_failed", user._id);
+
             return res.status(401).json({
                 success: false,
                 message: "Invalid email or password"
@@ -96,6 +104,8 @@ async function loginUser(req, res, next) {
         // In cookies, not in the body: page scripts must never see the tokens
         setAuthCookie(res, signAccessToken(user._id, session.sessionId));
         setRefreshCookie(res, session.refreshToken, session.expiresAt);
+
+        await recordEvent(req, "login", user._id);
 
         res.status(200).json({
             success: true,
@@ -127,8 +137,9 @@ async function refreshLogin(req, res, next) {
 
         if (!user) {
             // A used token came back: the thief's connections must close too
-            if (session?.endedSessionId) {
-                closeSockets(req, `session:${session.endedSessionId}`);
+            if (session?.ended) {
+                closeSockets(req, `session:${session.ended.sessionId}`);
+                await recordEvent(req, "token_reuse", session.ended.userId);
             }
 
             // A deleted user's session has no use any more
@@ -173,15 +184,16 @@ function sessionIdFrom(req) {
 // do: the access token may have expired, and API clients have no other.
 async function logoutUser(req, res, next) {
     try {
-        const fromRefreshToken = await endSession(readRefreshCookie(req.headers.cookie));
-        const fromAccessToken = sessionIdFrom(req);
-        await endSessionById(fromAccessToken);
+        // Usually both tokens name the same session, and the second call finds
+        // nothing left to end
+        const ended = [
+            await endSession(readRefreshCookie(req.headers.cookie)),
+            await endSessionById(sessionIdFrom(req))
+        ];
 
-        // Usually the same session twice
-        for (const id of new Set([fromRefreshToken, fromAccessToken])) {
-            if (id) {
-                closeSockets(req, `session:${id}`);
-            }
+        for (const session of ended.filter(Boolean)) {
+            closeSockets(req, `session:${session.sessionId}`);
+            await recordEvent(req, "logout", session.userId);
         }
 
         clearAuthCookies(res);
@@ -201,6 +213,7 @@ async function logoutEverywhere(req, res, next) {
     try {
         await endAllSessions(req.user._id);
         closeSockets(req, `user:${req.user._id}`);
+        await recordEvent(req, "logout_all", req.user._id);
         clearAuthCookies(res);
 
         res.status(200).json({

@@ -95,6 +95,8 @@ Open http://localhost:3000/products, register at `/register`, log in at `/login`
 
 Login sets two `httpOnly` cookies, which page scripts can't read. `access_token` is a JWT that lasts 15 minutes, and the browser sends it with every request. `refresh_token` goes only to `/api/auth`: when the access token has expired, the page swaps it for a new pair and repeats the request. Each refresh token works once, and the login ends 7 days after the password was typed. `localStorage` holds only the user's name and details, to choose what the nav shows. When logged in, the nav shows "Hi, <name>" and Logout; otherwise it shows Login and Register. If the login can't be renewed, the page forgets the user and redirects to `/login` with a "session has expired" message. Logout ends the session on the server, so copies of its tokens stop working at once, and deletes both cookies. "Logout all devices" does that for every login of the user.
 
+Registrations, logins, failed logins, logouts and detected token theft are recorded in the `auditevents` collection, with the user, IP address, time and request ID, and deleted after 90 days. Passwords, tokens and typed email addresses are never saved there.
+
 ## API
 
 All responses are JSON in the form `{ success, message?, data? }`. Login and register return `user` instead of `data`. Authenticated routes need the `access_token` cookie that login sets, or this header, which wins if both are sent:
@@ -206,7 +208,7 @@ The tab that made the change also renders straight from the HTTP response, so it
 npm test
 ```
 
-These 361 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 880 MB for version 8.3 on Windows), and later runs take a few seconds.
+These 374 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 880 MB for version 8.3 on Windows), and later runs take a few seconds.
 
 | File | Covers |
 |------|--------|
@@ -214,6 +216,7 @@ These 361 tests run against an in-memory MongoDB (mongodb-memory-server), so the
 | `tests/authCookie.test.js` | The login cookie: its attributes and expiry, no token in the response body, requests authenticated by cookie, the header winning over the cookie, logout deleting it |
 | `tests/refreshToken.test.js` | Login renewal: new tokens each time, a used token ends the session, parallel requests from several tabs, expired sessions and deleted users, only hashes in the database, logout |
 | `tests/logout.test.js` | Logout cancels copied access tokens at once, on one device or all; other devices and users are left alone; tokens without a live session are refused |
+| `tests/audit.test.js` | The audit log: which actions are recorded and which aren't, no passwords or tokens in it, a problem with it doesn't stop a login, events expire after 90 days |
 | `tests/csrf.test.js` | CSRF: changing requests from another site, subdomain or port are refused with 403; our own pages, allowlisted sites and non-browser clients work |
 | `tests/authMiddleware.test.js` | 401 for missing, malformed, expired, wrongly signed, `alg: none` and HS512 tokens, and for deleted users; 403 for a customer on the admin route; 401 on every cart route without a token |
 | `tests/products.test.js` | Product list (empty, newest first, public) and product detail (found, 404, invalid ID) |
@@ -266,13 +269,14 @@ shopping-cart/
 ├── socket.js               Socket.IO setup: JWT handshake, per-user rooms
 ├── seedProduct.js          Replaces all products with 4 samples (destructive)
 ├── config/db.js            Mongoose connection
-├── models/                 User, Product, Cart (one per user), Session (one per login)
+├── models/                 User, Product, Cart (one per user), Session (one per login), AuditEvent
 ├── controllers/            auth, product and cart logic
 ├── routes/                 API routes and EJS page routes
 ├── middleware/             Auth, validation, rate limits, security headers, CSRF check, caching, logging, error handler
 ├── schemas/                zod schemas for request bodies and URL parameters
 ├── utils/cartSummary.js    Builds the cart summary used by the API and sockets
 ├── utils/sessions.js       Creates, renews and ends login sessions
+├── utils/audit.js          Records sensitive actions in the audit log
 ├── utils/accessToken.js    Signs, checks and reads access tokens
 ├── utils/authCookie.js     Sets, deletes and reads the login cookies
 ├── utils/assets.js         Versioned URLs for scripts and styles (`?v=<content hash>`)
