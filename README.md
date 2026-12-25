@@ -71,4 +71,4 @@ There is also a [longer explanation with a diagram](docs/steps/week-04/step-01-a
 
 ---
 
-Previous: [Live connections end with the login](https://github.com/devvashisht/shopping-cart-pro/tree/week-03/step-06-socket-expiry)
+Previous: [Live connections end with the login](https://github.com/devvashisht/shopping-cart-pro/tree/week-03/step-06-socket-expiry) · Next: [Ten wrong passwords lock an account for 15 minutes](https://github.com/devvashisht/shopping-cart-pro/tree/week-04/step-02-account-lockout)
