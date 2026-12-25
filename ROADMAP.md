@@ -57,7 +57,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 - [ ] Rate-limit socket events, once the server listens to any
 - [ ] `npm audit`, Dependabot, secrets handling, HTTPS
 - [ ] Map the app against the OWASP Top 10
-- [ ] Audit log for sensitive actions
+- [x] Audit log for sensitive actions
 
 ## Phase 3: Correct business logic and data (weeks 5–8)
 

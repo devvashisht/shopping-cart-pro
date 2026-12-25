@@ -48,7 +48,8 @@ async function createSession(userId) {
 
 // Returns { sessionId, userId, refreshToken, expiresAt }, or null when the
 // user has to log in again. refreshToken is missing when another tab just got
-// it. If this call ended the session, returns only { endedSessionId }.
+// it. If this call ended the session, returns only { ended: { sessionId,
+// userId } }.
 async function refreshSession(token) {
     const presented = parseToken(token);
 
@@ -90,9 +91,16 @@ async function refreshSession(token) {
 
     // The session is real but the token was replaced before: there is a copy
     logger.warn({ userId: session.user }, "Used refresh token came back, session ended");
-    await Session.deleteOne({ _id: id });
 
-    return { endedSessionId: id };
+    return { ended: await deleteSession({ _id: id }) };
+}
+
+// Returns { sessionId, userId } of the session it deleted, or undefined. Of
+// several requests that end the same session, exactly one gets it.
+async function deleteSession(filter) {
+    const session = await Session.findOneAndDelete(filter).lean();
+
+    return session ? { sessionId: session._id, userId: session.user } : undefined;
 }
 
 // Checked on every request with an access token. Without a session ID (a
@@ -108,7 +116,7 @@ async function isSessionActive(sessionId, userId) {
 }
 
 // Needs the current token or the one before it, because a logout can cross
-// with another tab's refresh. Returns the ID of the session it ended, if any.
+// with another tab's refresh. Returns the same as deleteSession.
 async function endSession(token) {
     const presented = parseToken(token);
 
@@ -117,17 +125,16 @@ async function endSession(token) {
     }
 
     const { id, tokenHash } = presented;
-    const { deletedCount } = await Session.deleteOne({
+
+    return deleteSession({
         _id: id,
         $or: [{ tokenHash }, { previousTokenHash: tokenHash }]
     });
-
-    return deletedCount === 1 ? id : undefined;
 }
 
-// For a session ID from a verified access token
+// For a session ID from a verified access token. Returns the same.
 async function endSessionById(sessionId) {
-    await Session.deleteOne({ _id: sessionId ?? null });
+    return deleteSession({ _id: sessionId ?? null });
 }
 
 async function endAllSessions(userId) {

@@ -80,7 +80,7 @@ A reachable MongoDB is required; the server exits if the connection fails.
 - `routes/healthRoutes.js` - `/health/live` (process only, never the database) and `/health/ready` (503 when `mongoose.connection` isn't connected or `shuttingDown`); `Cache-Control: no-store`
 - `middleware/shutdown.js` - `Connection: close` on responses while `shuttingDown`
 - `config/db.js` - Mongoose connection
-- `models/` - `User`, `Product`, `Cart` (one cart per user), `Session` (one per login; `_id` is a random UUID, TTL index on `expiresAt`)
+- `models/` - `User`, `Product`, `Cart` (one cart per user), `Session` (one per login; `_id` is a random UUID, TTL index on `expiresAt`), `AuditEvent` (TTL 90 days)
 - `routes/`, `controllers/` - API; page routes in `routes/pageRoutes.js` query models directly
 - `utils/logger.js` - the pino logger (pretty in development, JSON otherwise, secrets redacted); `createLogger` for tests
 - `middleware/requestLogger.js` - pino-http, mounted first: request ID (`X-Request-Id`, reused if safe), one log line per request, `req.log`
@@ -90,7 +90,8 @@ A reachable MongoDB is required; the server exits if the connection fails.
 - `middleware/caching.js` - `Cache-Control`: `revalidate` (`no-cache`, the default for pages and errors), `neverStore` (`no-store`, all `/api`), and `staticFiles` (`express.static`; one year `immutable` only when `?v=` matches the file's current hash, otherwise `no-cache`). `compression()` is mounted just before them in `app.js`
 - `utils/authCookie.js` - `setAuthCookie(res, token)`, `setRefreshCookie(res, token, expiresAt)`, `clearAuthCookies(res)`, `readAuthCookie(cookieHeader)` (used by `utils/accessToken.js` and `socket.js`), `readRefreshCookie(cookieHeader)`
 - `utils/accessToken.js` - `signAccessToken(userId, sessionId)`, `verifyAccessToken(token)`, `readAccessToken(req)`: the only code that signs or verifies JWTs
-- `utils/sessions.js` - `createSession(userId)`, `refreshSession(token)`, `isSessionActive(sessionId, userId)`, `endSession(refreshToken)`, `endSessionById(id)`, `endAllSessions(userId)`: the only code that touches `Session`
+- `utils/sessions.js` - `createSession(userId)`, `refreshSession(token)`, `isSessionActive(sessionId, userId)`, `endSession(refreshToken)`, `endSessionById(id)`, `endAllSessions(userId)`: the only code that touches `Session`. `endSession` and `endSessionById` return `{ sessionId, userId }` of the session they ended, or `undefined`; `refreshSession` returns `{ ended }` with the same when a reused token ended it
+- `utils/audit.js` - `recordEvent(req, action, userId)`: the only code that writes `AuditEvent`. Never throws; a failed write is logged. A new action goes in `ACTIONS` in the model
 - `utils/assets.js` - `asset(url)` for views and `fileVersion(path)`: the first 12 hex characters of the content's SHA-256, re-read only when the file's time or size changes
 - `middleware/validate.js` - `validate({ params, query, body })`: checks the request against zod schemas, puts the parsed values in `req.valid`, or answers 400 with `{ success, message, errors: [{ field, message }] }` (`message` is the first error)
 - `schemas/` - zod schemas for request input; `common.js` has `objectId(message)`, `productId` and `text(label)`
@@ -126,6 +127,7 @@ Pages: `/products`, `/cart`, `/login`, `/register`. `/` redirects to `/products`
 - Login also creates a `Session` and sets the `refresh_token` cookie (`Path=/api/auth`, 7 days from login, never extended). The token is `<session id>.<secret>`; the database holds only the secret's SHA-256. `POST /api/auth/refresh` replaces it in one `findOneAndUpdate`, so it works once. The previous token within 10 s (another tab) gets an access token but no refresh token; any other wrong secret for a real session means a copy exists, and the session is deleted.
 - The access token carries the session ID in `sid`. `authenticateUser` and the socket handshake check on every use that the session exists, so deleting a session cancels its tokens at once. A valid signature alone is never enough.
 - `POST /api/auth/logout` deletes the session named by the refresh cookie or the access token, and both cookies. `POST /api/auth/logout-all` deletes all of the user's sessions. Both close the matching sockets with `closeSockets(req, room)`, and so does a refresh that finds a reused token. Any new code that ends a session must do the same.
+- Every sensitive action calls `recordEvent` once it has happened. Never store passwords, tokens or typed input in an event, the email of a failed login included: people type their password there.
 - In the socket handshake, only a bad token or an ended session may answer "Invalid or expired token": `cart-live.js` treats that message as a possible logout. A database error gets its own message.
 - Other clients send `Authorization: Bearer <token>`, or `auth: { token }` for sockets. That wins over the cookie: if the header is present, the cookie is ignored. Sockets join the room `user:<id>`.
 
