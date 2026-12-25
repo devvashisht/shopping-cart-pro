@@ -71,4 +71,4 @@ There is also a [longer explanation with a diagram](docs/steps/week-03/step-06-s
 
 ---
 
-Previous: [Logout that really ends the login](https://github.com/devvashisht/shopping-cart-pro/tree/week-03/step-05-real-logout)
+Previous: [Logout that really ends the login](https://github.com/devvashisht/shopping-cart-pro/tree/week-03/step-05-real-logout) · Next: [A record of every login and logout](https://github.com/devvashisht/shopping-cart-pro/tree/week-04/step-01-audit-log)
