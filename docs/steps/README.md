@@ -39,3 +39,4 @@ The pages are written with the `step-explainer` skill in `.claude/skills/`.
 | 3 | 6 | Live connections end with the login | [step-06-socket-expiry.html](week-03/step-06-socket-expiry.html) | `week-03/step-06-socket-expiry` | `week-03-step-06` | #5 | [link](https://claude.ai/artifact/VPi37mGQPAAx6Q9MCZgkWW) |
 | 4 | 1 | Audit log | [step-01-audit-log.html](week-04/step-01-audit-log.html) | `week-04/step-01-audit-log` | `week-04-step-01` | | [link](https://claude.ai/artifact/GSSY9SJb1cs6A1QQUs3ozJ) |
 | 4 | 2 | Account lockout | [step-02-account-lockout.html](week-04/step-02-account-lockout.html) | `week-04/step-02-account-lockout` | `week-04-step-02` | #13 | [link](https://claude.ai/artifact/61xoK354tmDsSUyMq6PZaH) |
+| 4 | 3 | Email verification | [step-03-email-verification.html](week-04/step-03-email-verification.html) | `week-04/step-03-email-verification` | `week-04-step-03` | | [link](https://claude.ai/artifact/5YBjfVwmAAeT6pWzxRYYSU) |

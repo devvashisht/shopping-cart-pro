@@ -56,6 +56,9 @@ cp .env.example .env
 | `JWT_SECRET` | yes | | Long random string used to sign tokens |
 | `JWT_EXPIRES_IN` | no | `15m` | How long an access token works, such as `15m` or `1h`. Pages renew it by themselves for 7 days after login |
 | `PORT` | no | `3000` | HTTP port |
+| `APP_URL` | in production | `http://localhost:PORT` | Where users reach the shop, for links in emails, such as `https://shop.example.com` |
+| `SMTP_URL` | in production | | Mail server with its login, such as `smtps://user:password@smtp.example.com`. Without it, emails are saved as text files in `mail/` |
+| `MAIL_FROM` | in production | `My Shopping Store <shop@localhost>` | Sender of the emails |
 
 One way to generate a secret:
 
@@ -91,13 +94,16 @@ Open http://localhost:3000/products, register at `/register`, log in at `/login`
 | `/products` | Product list with Add to Cart buttons |
 | `/cart` | Cart table with live total |
 | `/login`, `/register` | Authentication forms |
+| `/verify-email` | The link in the email after registering: a button that confirms the address |
 | `/` | Redirects to `/products` |
 
 Login sets two `httpOnly` cookies, which page scripts can't read. `access_token` is a JWT that lasts 15 minutes, and the browser sends it with every request. `refresh_token` goes only to `/api/auth`: when the access token has expired, the page swaps it for a new pair and repeats the request. Each refresh token works once, and the login ends 7 days after the password was typed. `localStorage` holds only the user's name and details, to choose what the nav shows. When logged in, the nav shows "Hi, <name>" and Logout; otherwise it shows Login and Register. If the login can't be renewed, the page forgets the user and redirects to `/login` with a "session has expired" message. Logout ends the session on the server, so copies of its tokens stop working at once, and deletes both cookies. "Logout all devices" does that for every login of the user.
 
 After 10 wrong passwords in a row for one email, logins with it are refused for 15 minutes, from any address. Logins that are already open keep working. Emails without an account get the same answers, after the same time.
 
-Registrations, logins, failed logins, lockouts, logouts and detected token theft are recorded in the `auditevents` collection, with the user, IP address, time and request ID, and deleted after 90 days. Passwords, tokens and typed email addresses are never saved there.
+After registering, the user gets an email with a link that confirms the address. It works once, for 24 hours. Until then a notice asks for it, but logging in and the cart work as usual. In development, look for the email in the folder `mail/`.
+
+Registrations, confirmed addresses, logins, failed logins, lockouts, logouts and detected token theft are recorded in the `auditevents` collection, with the user, IP address, time and request ID, and deleted after 90 days. Passwords, tokens and typed email addresses are never saved there.
 
 ## API
 
@@ -112,7 +118,9 @@ Authorization: Bearer <token>
 | GET | `/health/live` | none | | Liveness: 200 `{ "success": true, "message": "Alive" }` whenever the process answers. Doesn't check the database. |
 | GET | `/health/ready` | none | | Readiness: 200 with `data: { database: "connected" }`, or 503 when the database isn't connected or the server is shutting down |
 | GET | `/api/health` | none | | The original check, kept for existing callers: `{ "success": true, "message": "Shopping Cart API is running" }` |
-| POST | `/api/auth/register` | none | `{ name, email, password }` | Create a `customer` account. The password must be at least 8 characters and at most 72 bytes (bcrypt's limit). Returns 201, or 409 if the email is taken. |
+| POST | `/api/auth/register` | none | `{ name, email, password }` | Create a `customer` account. The password must be at least 8 characters and at most 72 bytes (bcrypt's limit). Returns 201 and sends an email with a link to confirm the address, or 409 if the email is taken. |
+| POST | `/api/auth/verify-email` | none | `{ token }` | Confirms the address. Returns 400 if the link is invalid, expired or already used. |
+| POST | `/api/auth/verify-email/resend` | user | | Sends a new link. Returns 429 if one was sent in the last 5 minutes, or 503 if it can't be sent. |
 | POST | `/api/auth/login` | none | `{ email, password }` | Returns `{ user }` and sets the `access_token` and `refresh_token` cookies, 401 for wrong credentials, or 429 after 10 wrong passwords for that email. |
 | POST | `/api/auth/refresh` | `refresh_token` cookie | | Sets a new pair of cookies. Returns 401 and deletes both when the session has ended or the token was already used. |
 | POST | `/api/auth/logout` | none | | Ends the session named by either cookie or by the `Authorization` header, and deletes both cookies. |
@@ -210,7 +218,7 @@ The tab that made the change also renders straight from the HTTP response, so it
 npm test
 ```
 
-These 389 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 880 MB for version 8.3 on Windows), and later runs take a few seconds.
+These 430 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 880 MB for version 8.3 on Windows), and later runs take a few seconds.
 
 | File | Covers |
 |------|--------|
@@ -220,6 +228,8 @@ These 389 tests run against an in-memory MongoDB (mongodb-memory-server), so the
 | `tests/logout.test.js` | Logout cancels copied access tokens at once, on one device or all; other devices and users are left alone; tokens without a live session are refused |
 | `tests/audit.test.js` | The audit log: which actions are recorded and which aren't, no passwords or tokens in it, a problem with it doesn't stop a login, events expire after 90 days |
 | `tests/lockout.test.js` | 10 wrong passwords lock an email for 15 minutes: when it starts and ends, 50 parallel guesses, the same answers and work for unknown emails, the email isn't stored in readable form |
+| `tests/emailVerification.test.js` | Confirming an address: the email and its link, once only, 24 hours, a new link at most every 5 minutes, what happens when no email can be sent |
+| `tests/mailer.test.js` | Sending through a small real SMTP server, or saving as a file; an address can't add a recipient or choose a path |
 | `tests/csrf.test.js` | CSRF: changing requests from another site, subdomain or port are refused with 403; our own pages, allowlisted sites and non-browser clients work |
 | `tests/authMiddleware.test.js` | 401 for missing, malformed, expired, wrongly signed, `alg: none` and HS512 tokens, and for deleted users; 403 for a customer on the admin route; 401 on every cart route without a token |
 | `tests/products.test.js` | Product list (empty, newest first, public) and product detail (found, 404, invalid ID) |
@@ -261,6 +271,8 @@ Options:
 
 `e2e/session.js` (`npm run test:e2e:session`) deletes the access token and checks that pages renew the login by themselves: on a click, on page load, in three tabs at once, and after a server error. It also checks that a copied token stops working at logout, that other open tabs go to login by themselves, and that "Logout all devices" logs out a second browser.
 
+`e2e/verify-email.js` (`npm run test:e2e:verify`) registers, opens the link from the saved email and confirms the address. The server must run in this folder without `SMTP_URL`.
+
 On failure `cart-flow.js` saves `e2e/failure.png`. The test needs seeded products, and each run leaves its test user in the database.
 
 ## Project structure
@@ -272,8 +284,8 @@ shopping-cart/
 ├── socket.js               Socket.IO setup: JWT handshake, per-user rooms
 ├── seedProduct.js          Replaces all products with 4 samples (destructive)
 ├── config/db.js            Mongoose connection
-├── models/                 User, Product, Cart (one per user), Session (one per login), AuditEvent, LoginAttempts
-├── controllers/            auth, product and cart logic
+├── models/                 User, Product, Cart (one per user), Session (one per login), AuditEvent, LoginAttempts, EmailToken
+├── controllers/            auth, email, product and cart logic
 ├── routes/                 API routes and EJS page routes
 ├── middleware/             Auth, validation, rate limits, security headers, CSRF check, caching, logging, error handler
 ├── schemas/                zod schemas for request bodies and URL parameters
@@ -281,6 +293,8 @@ shopping-cart/
 ├── utils/sessions.js       Creates, renews and ends login sessions
 ├── utils/audit.js          Records sensitive actions in the audit log
 ├── utils/loginAttempts.js  Counts login attempts per email and locks after 10
+├── utils/mailer.js         Sends emails, or saves them in mail/
+├── utils/emailTokens.js    One-time tokens for links in emails
 ├── utils/accessToken.js    Signs, checks and reads access tokens
 ├── utils/authCookie.js     Sets, deletes and reads the login cookies
 ├── utils/assets.js         Versioned URLs for scripts and styles (`?v=<content hash>`)

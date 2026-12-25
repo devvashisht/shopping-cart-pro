@@ -6,6 +6,8 @@ const mongoose = require("mongoose");
 
 const ACTIONS = [
     "register",
+    // Used the link we sent to the address
+    "email_verified",
     "login",
     "login_failed",
     // Too many wrong passwords in a row

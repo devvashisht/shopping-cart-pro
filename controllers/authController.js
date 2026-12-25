@@ -17,6 +17,7 @@ const {
     readRefreshCookie
 } = require("../utils/authCookie");
 const { recordEvent } = require("../utils/audit");
+const { sendVerificationEmail } = require("./emailController");
 const { startAttempt, clearAttempts } = require("../utils/loginAttempts");
 
 // How slow a password check is. One more doubles the time.
@@ -26,6 +27,15 @@ const BCRYPT_ROUNDS = 12;
 // wrong password and doesn't reveal who has an account. It is the hash of a
 // random value nobody knows, with the same number of rounds.
 const NOBODYS_HASH = "$2b$12$j7yxh7NsDjsSGku.w.kEoOGRz/O.om7SVm4THsbfGfXlrUNKOrEj6";
+
+// What pages may know about the user. They keep it in localStorage.
+const describeUser = (user) => ({
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    emailVerified: Boolean(user.emailVerifiedAt)
+});
 
 // REGISTER USER
 async function registerUser(req, res, next) {
@@ -51,20 +61,17 @@ async function registerUser(req, res, next) {
         const user = await User.create({
             name,
             email,
-            password: hashedPassword
+            password: hashedPassword,
+            verificationSentAt: new Date()
         });
 
         await recordEvent(req, "register", user._id);
+        await sendVerificationEmail(req, user);
 
         res.status(201).json({
             success: true,
             message: "Registration successful",
-            user: {
-                id: user._id,
-                name: user.name,
-                email: user.email,
-                role: user.role
-            }
+            user: describeUser(user)
         });
     } catch (error) {
         if (error.code === 11000) {
@@ -131,12 +138,7 @@ async function loginUser(req, res, next) {
         res.status(200).json({
             success: true,
             message: "Login successful",
-            user: {
-                id: user._id,
-                name: user.name,
-                email: user.email,
-                role: user.role
-            }
+            user: describeUser(user)
         });
     } catch (error) {
         next(error);

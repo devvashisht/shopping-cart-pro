@@ -45,13 +45,16 @@ if (registerForm) {
                 throw new Error(data.message || "Registration failed");
             }
 
-            showAuthMessage("Registration successful! Redirecting to login...", "success");
+            showAuthMessage(
+                "Registration successful! We sent you an email to confirm your address. Redirecting to login...",
+                "success"
+            );
 
             registerForm.reset();
 
             setTimeout(() => {
                 window.location.href = "/login";
-            }, 1500);
+            }, 2500);
         } catch (error) {
             showAuthMessage(error.message, "error");
         } finally {

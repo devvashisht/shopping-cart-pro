@@ -1,0 +1,33 @@
+<%- include("partials/header") %>
+
+<section class="auth-container">
+
+    <div class="auth-card">
+
+        <h1>Confirm Your Email</h1>
+
+        <p>Press the button to confirm that this email address is yours.</p>
+
+        <%# A button, because some mail programs open every link in a message
+             to check it. Opening this page changes nothing. %>
+        <form id="verify-form" method="post">
+
+            <button type="submit" id="verify-btn">
+                Confirm my email address
+            </button>
+
+        </form>
+
+        <div id="verify-message" role="status"></div>
+
+        <p class="auth-link">
+            <a href="/products">Go to the shop</a>
+        </p>
+
+    </div>
+
+</section>
+
+<script src="<%= asset('/js/verify-email.js') %>"></script>
+
+<%- include("partials/footer") %>

@@ -52,7 +52,8 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 - [x] CSRF protection once cookies are used
 - [x] Server-side sessions in MongoDB, revocable at once; real logout (fixes #7)
 - [x] Lockout after failed logins, per email (fixes #13)
-- [ ] Email verification, password reset with one-time tokens
+- [x] Email verification with one-time tokens
+- [ ] Password reset with one-time tokens
 - [ ] Admin product CRUD with role checks; ownership checks
 - [x] Socket token expiry: re-check or disconnect when the token expires (fixes #5)
 - [ ] Rate-limit socket events, once the server listens to any

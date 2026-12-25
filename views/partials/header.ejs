@@ -35,6 +35,12 @@
         </nav>
     </header>
 
+    <div class="verify-notice" data-auth="unverified" hidden>
+        Please confirm your email address with the link in our email.
+        <button type="button" id="resend-verification">Send me a new link</button>
+        <span id="resend-message" role="status"></span>
+    </div>
+
     <!-- Runs before page scripts: clears an expired token, sets up the nav -->
     <script src="<%= asset('/js/session.js') %>"></script>
 

@@ -1,8 +1,9 @@
 // Login state for every page. Loaded by the header right after the nav,
 // before any page script.
 //  - Shows "Hi, <name>" + Logout when logged in, Login + Register when not
-//  - window.Session: start, clear, isLoggedIn, fetch, refresh, logOut,
-//    isLoggingOut, handleUnauthorized
+//  - Asks users to confirm their email address until they have
+//  - window.Session: start, clear, isLoggedIn, emailConfirmed, fetch, refresh,
+//    logOut, isLoggingOut, handleUnauthorized
 //
 // The login tokens are in httpOnly cookies that scripts can't read, so the
 // page can't check them. It remembers only who logged in (localStorage
@@ -39,6 +40,11 @@
             element.hidden = user === null;
         });
 
+        // Logins from before this existed don't say, so it stays hidden
+        document.querySelectorAll("[data-auth='unverified']").forEach((element) => {
+            element.hidden = user?.emailVerified !== false;
+        });
+
         const userName = document.getElementById("nav-user-name");
 
         if (userName) {
@@ -50,6 +56,15 @@
     function start(user) {
         localStorage.setItem("user", JSON.stringify(user));
         renderNav();
+    }
+
+    // The link may belong to another user than the one logged in here
+    function emailConfirmed(userId) {
+        const user = readUser();
+
+        if (user?.id === userId) {
+            start({ ...user, emailVerified: true });
+        }
     }
 
     function clear() {
@@ -136,6 +151,7 @@
         start,
         clear,
         isLoggedIn,
+        emailConfirmed,
         fetch: fetchWithLogin,
         refresh,
         logOut,

@@ -18,7 +18,7 @@ const WINDOW_MS = 15 * 60 * 1000;
 
 // Paths below /api/auth, where the auth limiter is mounted. They need a token,
 // not a password, so there is nothing to guess.
-const NOT_GUESSABLE = ["/refresh", "/logout-all"];
+const NOT_GUESSABLE = ["/refresh", "/logout-all", "/verify-email", "/verify-email/resend"];
 
 function createLimiter({ name, limit, message, ...options }) {
     return rateLimit({

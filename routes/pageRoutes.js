@@ -36,4 +36,11 @@ router.get("/register", (req, res) => {
     });
 });
 
+// The link in the email that asks to confirm the address
+router.get("/verify-email", (req, res) => {
+    res.render("verify-email", {
+        title: "Confirm Your Email"
+    });
+});
+
 module.exports = router;

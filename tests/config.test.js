@@ -21,6 +21,12 @@ describe("parseEnv", () => {
             trustProxy: 0,
             rateLimit: { apiMax: 300, authMax: 10 },
             shutdownTimeoutMs: 8000,
+            appUrl: "http://localhost:3000",
+            mail: {
+                smtpUrl: undefined,
+                from: "My Shopping Store <shop@localhost>",
+                dir: "mail"
+            },
             mongoUri: "mongodb://127.0.0.1:27017/shop",
             jwt: { secret: "dev-secret", expiresIn: "15m" }
         });
@@ -63,7 +69,12 @@ describe("parseEnv", () => {
         ["SHUTDOWN_TIMEOUT_MS", "300000"],
         ["SHUTDOWN_TIMEOUT_MS", "10s"],
         // jsonwebtoken reads a unitless string as milliseconds: "3600" is 3.6 s
-        ["JWT_EXPIRES_IN", "3600"]
+        ["JWT_EXPIRES_IN", "3600"],
+        // Links in emails are this plus a path
+        ["APP_URL", "shop.example.com"],
+        ["APP_URL", "https://shop.example.com/"],
+        ["SMTP_URL", "smtp.example.com:587"],
+        ["MAIL_FROM", "My Shopping Store"]
     ])("rejects %s=%s", (name, value) => {
         expect(() => parseEnv({ ...validEnv, [name]: value })).toThrow(name);
     });
@@ -103,13 +114,40 @@ describe("parseEnv", () => {
         );
     });
 
-    test("requires a 32+ character JWT_SECRET in production only", () => {
-        expect(() => parseEnv({ ...validEnv, NODE_ENV: "production" })).toThrow("JWT_SECRET");
+    const production = {
+        ...validEnv,
+        NODE_ENV: "production",
+        JWT_SECRET: "x".repeat(32),
+        APP_URL: "https://shop.example.com",
+        SMTP_URL: "smtps://user:pass@smtp.example.com",
+        MAIL_FROM: "Shop <hello@shop.example.com>"
+    };
 
-        const strong = "x".repeat(32);
-        expect(
-            parseEnv({ ...validEnv, NODE_ENV: "production", JWT_SECRET: strong }).isProduction
-        ).toBe(true);
+    test("requires a 32+ character JWT_SECRET in production only", () => {
+        expect(() => parseEnv({ ...production, JWT_SECRET: "x".repeat(31) })).toThrow("JWT_SECRET");
+        expect(parseEnv(production).isProduction).toBe(true);
+    });
+
+    // Without them, links lead to localhost and emails to a folder nobody reads
+    test.each(["APP_URL", "SMTP_URL", "MAIL_FROM"])("requires %s in production", (name) => {
+        expect(() => parseEnv({ ...production, [name]: undefined })).toThrow(name);
+        // An empty line in .env counts as missing
+        expect(() => parseEnv({ ...production, [name]: "" })).toThrow(name);
+    });
+
+    test("reads the mail settings, and APP_URL follows PORT when it's missing", () => {
+        const config = parseEnv(production);
+        expect(config.appUrl).toBe("https://shop.example.com");
+        expect(config.mail).toEqual({
+            smtpUrl: "smtps://user:pass@smtp.example.com",
+            from: "Shop <hello@shop.example.com>",
+            dir: "mail"
+        });
+        expect(Object.isFrozen(config.mail)).toBe(true);
+
+        expect(parseEnv({ ...validEnv, PORT: "8080", APP_URL: "" }).appUrl).toBe(
+            "http://localhost:8080"
+        );
     });
 
     test("never puts the secret value in the error message", () => {
