@@ -95,7 +95,9 @@ Open http://localhost:3000/products, register at `/register`, log in at `/login`
 
 Login sets two `httpOnly` cookies, which page scripts can't read. `access_token` is a JWT that lasts 15 minutes, and the browser sends it with every request. `refresh_token` goes only to `/api/auth`: when the access token has expired, the page swaps it for a new pair and repeats the request. Each refresh token works once, and the login ends 7 days after the password was typed. `localStorage` holds only the user's name and details, to choose what the nav shows. When logged in, the nav shows "Hi, <name>" and Logout; otherwise it shows Login and Register. If the login can't be renewed, the page forgets the user and redirects to `/login` with a "session has expired" message. Logout ends the session on the server, so copies of its tokens stop working at once, and deletes both cookies. "Logout all devices" does that for every login of the user.
 
-Registrations, logins, failed logins, logouts and detected token theft are recorded in the `auditevents` collection, with the user, IP address, time and request ID, and deleted after 90 days. Passwords, tokens and typed email addresses are never saved there.
+After 10 wrong passwords in a row for one email, logins with it are refused for 15 minutes, from any address. Logins that are already open keep working. Emails without an account get the same answers, after the same time.
+
+Registrations, logins, failed logins, lockouts, logouts and detected token theft are recorded in the `auditevents` collection, with the user, IP address, time and request ID, and deleted after 90 days. Passwords, tokens and typed email addresses are never saved there.
 
 ## API
 
@@ -111,7 +113,7 @@ Authorization: Bearer <token>
 | GET | `/health/ready` | none | | Readiness: 200 with `data: { database: "connected" }`, or 503 when the database isn't connected or the server is shutting down |
 | GET | `/api/health` | none | | The original check, kept for existing callers: `{ "success": true, "message": "Shopping Cart API is running" }` |
 | POST | `/api/auth/register` | none | `{ name, email, password }` | Create a `customer` account. The password must be at least 8 characters and at most 72 bytes (bcrypt's limit). Returns 201, or 409 if the email is taken. |
-| POST | `/api/auth/login` | none | `{ email, password }` | Returns `{ user }` and sets the `access_token` and `refresh_token` cookies, or 401 for wrong credentials. |
+| POST | `/api/auth/login` | none | `{ email, password }` | Returns `{ user }` and sets the `access_token` and `refresh_token` cookies, 401 for wrong credentials, or 429 after 10 wrong passwords for that email. |
 | POST | `/api/auth/refresh` | `refresh_token` cookie | | Sets a new pair of cookies. Returns 401 and deletes both when the session has ended or the token was already used. |
 | POST | `/api/auth/logout` | none | | Ends the session named by either cookie or by the `Authorization` header, and deletes both cookies. |
 | POST | `/api/auth/logout-all` | user | | Ends all of the user's sessions, on every device. |
@@ -208,7 +210,7 @@ The tab that made the change also renders straight from the HTTP response, so it
 npm test
 ```
 
-These 374 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 880 MB for version 8.3 on Windows), and later runs take a few seconds.
+These 389 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 880 MB for version 8.3 on Windows), and later runs take a few seconds.
 
 | File | Covers |
 |------|--------|
@@ -217,6 +219,7 @@ These 374 tests run against an in-memory MongoDB (mongodb-memory-server), so the
 | `tests/refreshToken.test.js` | Login renewal: new tokens each time, a used token ends the session, parallel requests from several tabs, expired sessions and deleted users, only hashes in the database, logout |
 | `tests/logout.test.js` | Logout cancels copied access tokens at once, on one device or all; other devices and users are left alone; tokens without a live session are refused |
 | `tests/audit.test.js` | The audit log: which actions are recorded and which aren't, no passwords or tokens in it, a problem with it doesn't stop a login, events expire after 90 days |
+| `tests/lockout.test.js` | 10 wrong passwords lock an email for 15 minutes: when it starts and ends, 50 parallel guesses, the same answers and work for unknown emails, the email isn't stored in readable form |
 | `tests/csrf.test.js` | CSRF: changing requests from another site, subdomain or port are refused with 403; our own pages, allowlisted sites and non-browser clients work |
 | `tests/authMiddleware.test.js` | 401 for missing, malformed, expired, wrongly signed, `alg: none` and HS512 tokens, and for deleted users; 403 for a customer on the admin route; 401 on every cart route without a token |
 | `tests/products.test.js` | Product list (empty, newest first, public) and product detail (found, 404, invalid ID) |
@@ -269,7 +272,7 @@ shopping-cart/
 ├── socket.js               Socket.IO setup: JWT handshake, per-user rooms
 ├── seedProduct.js          Replaces all products with 4 samples (destructive)
 ├── config/db.js            Mongoose connection
-├── models/                 User, Product, Cart (one per user), Session (one per login), AuditEvent
+├── models/                 User, Product, Cart (one per user), Session (one per login), AuditEvent, LoginAttempts
 ├── controllers/            auth, product and cart logic
 ├── routes/                 API routes and EJS page routes
 ├── middleware/             Auth, validation, rate limits, security headers, CSRF check, caching, logging, error handler
@@ -277,6 +280,7 @@ shopping-cart/
 ├── utils/cartSummary.js    Builds the cart summary used by the API and sockets
 ├── utils/sessions.js       Creates, renews and ends login sessions
 ├── utils/audit.js          Records sensitive actions in the audit log
+├── utils/loginAttempts.js  Counts login attempts per email and locks after 10
 ├── utils/accessToken.js    Signs, checks and reads access tokens
 ├── utils/authCookie.js     Sets, deletes and reads the login cookies
 ├── utils/assets.js         Versioned URLs for scripts and styles (`?v=<content hash>`)

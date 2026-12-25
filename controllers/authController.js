@@ -17,6 +17,15 @@ const {
     readRefreshCookie
 } = require("../utils/authCookie");
 const { recordEvent } = require("../utils/audit");
+const { startAttempt, clearAttempts } = require("../utils/loginAttempts");
+
+// How slow a password check is. One more doubles the time.
+const BCRYPT_ROUNDS = 12;
+
+// Checked when nobody has the email, so the answer takes as long as for a
+// wrong password and doesn't reveal who has an account. It is the hash of a
+// random value nobody knows, with the same number of rounds.
+const NOBODYS_HASH = "$2b$12$j7yxh7NsDjsSGku.w.kEoOGRz/O.om7SVm4THsbfGfXlrUNKOrEj6";
 
 // REGISTER USER
 async function registerUser(req, res, next) {
@@ -36,7 +45,7 @@ async function registerUser(req, res, next) {
         }
 
         // Hash password
-        const hashedPassword = await bcrypt.hash(password, 12);
+        const hashedPassword = await bcrypt.hash(password, BCRYPT_ROUNDS);
 
         // Create user
         const user = await User.create({
@@ -73,25 +82,36 @@ async function loginUser(req, res, next) {
     try {
         const { email, password } = req.valid.body;
 
+        const attempt = await startAttempt(email);
+
+        // The same for emails that nobody has, like every answer here
+        if (!attempt.allowed) {
+            const minutes = Math.ceil(attempt.retryAfterSeconds / 60);
+
+            return res
+                .status(429)
+                .set("Retry-After", String(attempt.retryAfterSeconds))
+                .json({
+                    success: false,
+                    message: `Too many failed logins for this email. Please try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`
+                });
+        }
+
         // Find user and explicitly include password. The schema makes email a
         // string; sanitizeFilter is the backstop (see registerUser)
         const user = await User.findOne(mongoose.sanitizeFilter({ email })).select("+password");
 
-        if (!user) {
-            // Without the email: people sometimes type their password there
-            await recordEvent(req, "login_failed");
-
-            return res.status(401).json({
-                success: false,
-                message: "Invalid email or password"
-            });
-        }
-
         // Compare password
-        const isPasswordValid = await bcrypt.compare(password, user.password);
+        const isPasswordValid = await bcrypt.compare(password, user?.password ?? NOBODYS_HASH);
 
-        if (!isPasswordValid) {
-            await recordEvent(req, "login_failed", user._id);
+        if (!user || !isPasswordValid) {
+            // Without a user, the typed email isn't recorded either: people
+            // sometimes type their password there
+            await recordEvent(req, "login_failed", user?._id);
+
+            if (attempt.last && user) {
+                await recordEvent(req, "account_locked", user._id);
+            }
 
             return res.status(401).json({
                 success: false,
@@ -99,6 +119,7 @@ async function loginUser(req, res, next) {
             });
         }
 
+        await clearAttempts(email);
         const session = await createSession(user._id);
 
         // In cookies, not in the body: page scripts must never see the tokens

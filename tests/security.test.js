@@ -48,15 +48,17 @@ describe("security headers", () => {
     });
 });
 
+// On a route that needs no database: this file doesn't connect to one, and a
+// query would wait 10 seconds for it
 describe("CORS on the HTTP API", () => {
     test("allows an origin listed in CORS_ORIGINS", async () => {
-        const res = await request(app).get("/api/products").set("Origin", ALLOWED);
+        const res = await request(app).get("/api/health").set("Origin", ALLOWED);
 
         expect(res.headers["access-control-allow-origin"]).toBe(ALLOWED);
     });
 
     test("gives any other origin no CORS headers, so its browser blocks the response", async () => {
-        const res = await request(app).get("/api/products").set("Origin", EVIL);
+        const res = await request(app).get("/api/health").set("Origin", EVIL);
 
         expect(res.headers["access-control-allow-origin"]).toBeUndefined();
     });
