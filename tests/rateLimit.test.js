@@ -87,6 +87,22 @@ describe("auth limiter", () => {
         expect((await refresh()).status).toBe(401);
     });
 
+    // Its token can't be guessed either, and an old link isn't an attack
+    test.each(["/verify-email", "/verify-email/resend"])(
+        "doesn't count or block %s",
+        async (path) => {
+            const testApp = authApp({ limit: 1 });
+            const send = () => request(testApp).post(`/api/auth${path}`).send({});
+
+            const first = (await send()).status;
+            expect([400, 401]).toContain(first);
+            expect((await send()).status).toBe(first);
+            expect((await login(testApp, user.email, "wrong")).status).toBe(401);
+            expect((await login(testApp, user.email, "wrong")).status).toBe(429);
+            expect((await send()).status).toBe(first);
+        }
+    );
+
     // The page sends it with an expired access token first, and gets a 401
     test("doesn't count or block logging out on all devices", async () => {
         const testApp = authApp({ limit: 1 });

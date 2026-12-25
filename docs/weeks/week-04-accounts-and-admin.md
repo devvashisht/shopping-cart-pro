@@ -76,6 +76,18 @@ Finish phase 2:
 - Tests: `tests/lockout.test.js` (13) and 2 in `tests/pages.test.js`, written first; 10 of the 15 failed on the old code, and the other 5 check what must stay the same. 389 tests in all.
 - **Limits:** anyone who knows an email can lock its logins for 15 minutes, again and again. One common password tried on many accounts stays below 10 on each; only the limit per address slows that down.
 
+### 3. Email verification
+
+- `utils/mailer.js` sends email through SMTP with `nodemailer`. Without `SMTP_URL`, each email is saved as a text file in `mail/`, which Git ignores.
+- After registering, the user gets a link that works once, for 24 hours. It opens `/verify-email`, where a button confirms the address. Opening the link alone changes nothing, because mail scanners do that too.
+- The token is after the `#` in the link, which browsers don't send, so it is in no server log. `models/EmailToken.js` holds only its hash. `findOneAndDelete` makes it work once, also for two requests at the same moment.
+- The link's host comes from `APP_URL`, not from the request, and the email contains nothing the user typed.
+- If the email can't be sent, registration still succeeds.
+- **Added to the plan:** a notice for users who haven't confirmed, with a button for a new link (at most every 5 minutes); `APP_URL`, `SMTP_URL` and `MAIL_FROM` are required in production; the audit event `email_verified`.
+- `nodemailer` 11.1.0 was three days old. It was chosen because it refuses malformed addresses that older versions tried to repair, has no dependencies, and `npm audit` finds nothing.
+- Tests: `tests/emailVerification.test.js`, `tests/mailer.test.js` (against a small real SMTP server) and `e2e/verify-email.js`. 34 new or changed tests failed first, and the 5 for the mailer couldn't start without the code. 430 tests in all.
+- **Limits:** registration waits for the mail server. After confirming on another device, the notice stays until the next login or until its button is pressed. No real email provider was tried.
+
 ## What I learned
 
 - **A server log and an audit log answer different questions.** The first says how the app is doing, the second what people did. A shared request ID connects them.
@@ -84,6 +96,9 @@ Finish phase 2:
 - **Count first, then do the slow work.** If 50 guesses are counted after the check, all 50 see a count of 0.
 - **Time is an answer too.** The same message after 15 ms and after 593 ms tells an attacker which emails have an account.
 - **A lock can be used against its owner**, so it is short and leaves open logins alone.
+- **An email from the shop is a message in its name.** An attacker could choose the link's host (through the `Host` header), the text (through their name) or a second recipient (through a comma in the address).
+- **Opening a link isn't a decision; pressing a button is.** That is one more reason why GET must change nothing.
+- **What comes after `#` stays in the browser**, which makes it the right place for a secret in a link.
 
 ## Open questions
 

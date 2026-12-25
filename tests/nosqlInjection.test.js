@@ -78,6 +78,14 @@ describe("register refuses operator objects", () => {
     });
 });
 
+test("confirming an email refuses an operator as the token", async () => {
+    const res = await request(app)
+        .post("/api/auth/verify-email")
+        .send({ token: { $ne: null } });
+
+    expect(res.status).toBe(400);
+});
+
 describe("cart and product routes refuse operator objects", () => {
     let token;
     let product;

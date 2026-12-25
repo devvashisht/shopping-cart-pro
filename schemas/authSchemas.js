@@ -29,4 +29,9 @@ const loginBody = z.object({
     password: text("Password").min(1, "Password is required")
 });
 
-module.exports = { registerBody, loginBody };
+// The token from a link in an email
+const verifyEmailBody = z.object({
+    token: text("Token").min(1, "Token is required").max(100, "Token is too long")
+});
+
+module.exports = { registerBody, loginBody, verifyEmailBody };

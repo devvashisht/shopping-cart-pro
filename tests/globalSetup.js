@@ -1,5 +1,10 @@
 // Starts one in-memory MongoDB for the whole test run.
 // Each test file connects to its own database on it (see helpers/db.js).
+// Also makes a temporary folder for the emails the app sends.
+
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
 
 const { MongoMemoryServer } = require("mongodb-memory-server");
 
@@ -11,4 +16,5 @@ module.exports = async function globalSetup() {
 
     globalThis.__MONGOD__ = mongod;
     process.env.TEST_MONGO_URI = mongod.getUri();
+    process.env.TEST_MAIL_DIR = await fs.mkdtemp(path.join(os.tmpdir(), "shop-mail-"));
 };

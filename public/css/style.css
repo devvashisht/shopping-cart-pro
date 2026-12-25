@@ -58,6 +58,29 @@ nav [hidden] {
     display: none;
 }
 
+.verify-notice {
+    padding: 12px 40px;
+    background: #fff3cd;
+    color: #533f03;
+    text-align: center;
+}
+
+.verify-notice[hidden],
+.auth-card form[hidden] {
+    display: none;
+}
+
+.verify-notice button {
+    margin-left: 8px;
+    padding: 6px 12px;
+    border: 1px solid #533f03;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
 .container {
     padding: 40px;
     min-height: 70vh;
