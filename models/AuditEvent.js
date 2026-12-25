@@ -8,6 +8,8 @@ const ACTIONS = [
     "register",
     "login",
     "login_failed",
+    // Too many wrong passwords in a row
+    "account_locked",
     "logout",
     "logout_all",
     // A used refresh token came back: someone has a copy

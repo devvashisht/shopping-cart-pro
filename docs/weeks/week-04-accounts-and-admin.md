@@ -65,11 +65,25 @@ Finish phase 2:
 - Tests: `tests/audit.test.js` (13), written first; 11 failed on the old code, and the other 2 check what must not be recorded. 374 tests in all.
 - **Limits:** there is no page to read the events, and anyone who can write to the database can change them. The extra write per action wasn't measured.
 
+### 2. Account lockout (fixes #13)
+
+- `utils/loginAttempts.js` counts login attempts per email, whatever address they come from. The 11th in a row gets 429 with the time left, even with the right password. The lock ends after 15 minutes, and trying during it doesn't extend it.
+- The attempt is counted **before** the slow password check, in one atomic update. With 50 parallel guesses, only 10 passwords are checked.
+- Emails that nobody has are counted and locked too, and compared with a hash that belongs to nobody. Login for an unknown email took 15 ms and now takes 521 ms; for a known one, 593 ms before and 535 ms now (medians on one laptop).
+- `models/LoginAttempts.js`: the count is stored under a keyed hash of the email, because people sometimes type their password there. MongoDB deletes it when it no longer matters.
+- `views/login.ejs`, `views/register.ejs`: `method="post"`. Without `auth.js`, the old forms put the password in the page address and the server log.
+- **Added to the plan:** the audit event `account_locked`, and two CORS tests in `tests/security.test.js` that queried products without a database and waited 10 seconds each. They made a full run fail after step 1's merge.
+- Tests: `tests/lockout.test.js` (13) and 2 in `tests/pages.test.js`, written first; 10 of the 15 failed on the old code, and the other 5 check what must stay the same. 389 tests in all.
+- **Limits:** anyone who knows an email can lock its logins for 15 minutes, again and again. One common password tried on many accounts stays below 10 on each; only the limit per address slows that down.
+
 ## What I learned
 
 - **A server log and an audit log answer different questions.** The first says how the app is doing, the second what people did. A shared request ID connects them.
 - **Decide what happens when the record can't be saved.** This shop lets the user in and reports the problem. A bank might refuse instead.
 - **Delete and learn what was deleted in one step.** `deleteOne` says only how many; `findOneAndDelete` returns the document, and only one of several parallel requests gets it.
+- **Count first, then do the slow work.** If 50 guesses are counted after the check, all 50 see a count of 0.
+- **Time is an answer too.** The same message after 15 ms and after 593 ms tells an attacker which emails have an account.
+- **A lock can be used against its owner**, so it is short and leaves open logins alone.
 
 ## Open questions
 
