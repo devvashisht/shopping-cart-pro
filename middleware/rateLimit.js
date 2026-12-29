@@ -4,8 +4,9 @@
 //   server (scrapers, runaway scripts).
 // - Auth limiter: /api/auth. Counts failed attempts only, so it stops
 //   password guessing without ever blocking a user who logs in correctly.
-//   Routes that take a token are left out: it can't be guessed, and one
-//   person's wrong passwords must not log out everyone behind the same IP.
+//   Routes where no password can be guessed are left out: one person's wrong
+//   passwords must not log out everyone behind the same IP, or stop anyone
+//   from asking for a new password.
 //
 // Counts are kept in this process's memory: they reset on restart and
 // aren't shared between servers. Phase 5 moves them to Redis.
@@ -17,8 +18,15 @@ const config = require("../config");
 const WINDOW_MS = 15 * 60 * 1000;
 
 // Paths below /api/auth, where the auth limiter is mounted. They need a token,
-// not a password, so there is nothing to guess.
-const NOT_GUESSABLE = ["/refresh", "/logout-all", "/verify-email", "/verify-email/resend"];
+// which can't be guessed, or tell nothing about the email (/forgot-password).
+const NOT_GUESSABLE = [
+    "/refresh",
+    "/logout-all",
+    "/verify-email",
+    "/verify-email/resend",
+    "/forgot-password",
+    "/reset-password"
+];
 
 function createLimiter({ name, limit, message, ...options }) {
     return rateLimit({

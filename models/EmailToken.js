@@ -22,7 +22,7 @@ const emailTokenSchema = new mongoose.Schema(
         // What the link may be used for, and nothing else
         purpose: {
             type: String,
-            enum: ["verify_email"],
+            enum: ["verify_email", "reset_password"],
             required: true
         },
 

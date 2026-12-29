@@ -2,8 +2,8 @@
 // before any page script.
 //  - Shows "Hi, <name>" + Logout when logged in, Login + Register when not
 //  - Asks users to confirm their email address until they have
-//  - window.Session: start, clear, isLoggedIn, emailConfirmed, fetch, refresh,
-//    logOut, isLoggingOut, handleUnauthorized
+//  - window.Session: start, clear, isLoggedIn, emailConfirmed, loginsEnded,
+//    fetch, refresh, logOut, isLoggingOut, handleUnauthorized
 //
 // The login tokens are in httpOnly cookies that scripts can't read, so the
 // page can't check them. It remembers only who logged in (localStorage
@@ -14,7 +14,15 @@
 // and Session.fetch gets a new one and repeats the request.
 // Wrapped in a function so its variables don't clash with page scripts.
 (function () {
-    const AUTH_PAGES = ["/login", "/register"];
+    // Pages that work without a login. When a login turns out to be over, the
+    // user stays here: going to /login would lose the link from an email.
+    const GUEST_PAGES = [
+        "/login",
+        "/register",
+        "/verify-email",
+        "/forgot-password",
+        "/reset-password"
+    ];
 
     function readUser() {
         try {
@@ -70,6 +78,14 @@
     function clear() {
         localStorage.removeItem("user");
         renderNav();
+    }
+
+    // A new password ended all logins of this user, who may be another one
+    // than the user logged in here
+    function loginsEnded(userId) {
+        if (readUser()?.id === userId) {
+            clear();
+        }
     }
 
     let refreshing = null;
@@ -137,7 +153,7 @@
     function handleUnauthorized() {
         clear();
 
-        if (!AUTH_PAGES.includes(window.location.pathname)) {
+        if (!GUEST_PAGES.includes(window.location.pathname)) {
             window.location.href = "/login?expired=1";
         }
     }
@@ -152,6 +168,7 @@
         clear,
         isLoggedIn,
         emailConfirmed,
+        loginsEnded,
         fetch: fetchWithLogin,
         refresh,
         logOut,

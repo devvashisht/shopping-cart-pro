@@ -22,12 +22,13 @@ node seedProduct.js   # DESTRUCTIVE: deletes all products, then inserts 4 sample
 npm run dev           # nodemon
 npm start             # node
 npm test              # Jest + Supertest API tests on an in-memory MongoDB
-npm run test:e2e      # the five browser tests below; needs the server running
+npm run test:e2e      # the six browser tests below; needs the server running
 npm run test:e2e:flow         # e2e/cart-flow.js only
 npm run test:e2e:concurrency  # e2e/cart-concurrency.js only
 npm run test:e2e:csrf         # e2e/csrf.js only
 npm run test:e2e:session      # e2e/session.js only
 npm run test:e2e:verify       # e2e/verify-email.js only
+npm run test:e2e:reset        # e2e/password-reset.js only
 npm run lint          # ESLint: likely bugs (undefined names, unused vars, ==)
 npm run format        # Prettier: rewrite files in the house style
 npm run format:check  # Prettier: list files that aren't formatted (no changes)
@@ -37,7 +38,7 @@ Run these from this folder, since `dotenv` loads `.env` from the current working
 
 `eslint.config.js` (flat config) gives Node globals to server code, browser globals plus `io` to `public/js/` (classic scripts), and Jest globals to `tests/`; `no-console` is an error except in `server.js`, `seedProduct.js`, `e2e/`, `demo/` and Jest's global setup. `eslint-config-prettier` turns off ESLint's style rules, so the two never disagree. `.prettierrc.json`: 4 spaces (2 in JSON), double quotes, semicolons, no trailing commas, 100 columns, `endOfLine: auto` (Windows checkouts are CRLF). `.prettierignore` skips `docs/`, Markdown and `views/` (Prettier can't parse EJS). Formatting-only commits go in `.git-blame-ignore-revs`.
 
-`npm test` never reads `.env`. `tests/globalSetup.js` starts one mongodb-memory-server for the run (60 s start limit, because a newly downloaded binary can start slowly the first time); each test file gets its own database through `tests/helpers/db.js` and is cleared after every test. `tests/setupEnv.js` sets a test `JWT_SECRET`, a placeholder `MONGO_URI` (never connected to), `CORS_ORIGINS=http://allowed.example` and very high rate limits (every Supertest request comes from 127.0.0.1); emails are saved in a temporary `MAIL_DIR` (`tests/helpers/mail.js` reads them and can make sending fail); `tests/rateLimit.test.js` builds its own limiters with small limits. `tests/helpers/factory.js` creates users (each with a `Session` and an access token for it) and products directly in the database; `signToken(userId)` without `sessionId` makes a token the server refuses. `tests/socket.test.js` runs `app` and `initSocket` on a real server with `socket.io-client`; to prove an event did *not* arrive, trigger a later one and check it comes first, never sleep. A test file that doesn't connect to the database must only call routes that don't query it: each query waits 10 s for a connection. Jest only looks in `tests/`, so `e2e/` is not picked up.
+`npm test` never reads `.env`. `tests/globalSetup.js` starts one mongodb-memory-server for the run (60 s start limit, because a newly downloaded binary can start slowly the first time); each test file gets its own database through `tests/helpers/db.js` and is cleared after every test. `tests/setupEnv.js` sets a test `JWT_SECRET`, a placeholder `MONGO_URI` (never connected to), `CORS_ORIGINS=http://allowed.example` and very high rate limits (every Supertest request comes from 127.0.0.1); emails are saved in a temporary `MAIL_DIR` (`tests/helpers/mail.js` reads them and can make sending fail); `tests/rateLimit.test.js` builds its own limiters with small limits. `tests/helpers/factory.js` creates users (each with a `Session` and an access token for it) and products directly in the database; `signToken(userId)` without `sessionId` makes a token the server refuses. `tests/socket.test.js` runs `app` and `initSocket` on a real server with `socket.io-client`; to prove an event did *not* arrive, trigger a later one and check it comes first, never sleep. Work that goes on after the response is awaited with `backgroundWorkDone()`. A test file that doesn't connect to the database must only call routes that don't query it: each query waits 10 s for a connection. Jest only looks in `tests/`, so `e2e/` is not picked up.
 
 The test helper passes `runtimeAdapters: { os }` to `mongoose.connect`. Without it, the MongoDB driver's dynamic `import("os")` fails under Jest and the handshake is rejected with "Missing required sub-document 'driver'". Keep it when changing the connection code.
 
@@ -50,6 +51,8 @@ The test helper passes `runtimeAdapters: { os }` to `mongoose.connect`. Without 
 `e2e/session.js` deletes the `access_token` cookie, as the browser does when it expires, and checks that pages renew the login: on a click, on page load (the page and its socket usually share one refresh; a second is harmless), in three tabs held until all have sent the same refresh token, and after a 503 from `/refresh`. It also checks that a copied access token gets 401 after logout, that another open tab goes to login by itself while the tab that logged out shows no "expired" message, and that "Logout all devices" does the same to a second browser context.
 
 `e2e/verify-email.js` registers in the browser, reads the link from the newest matching file in `MAIL_DIR` (so the server must run in this folder without `SMTP_URL`), and checks that opening it confirms nothing, the button does, and the token is never in an address sent to the server.
+
+`e2e/password-reset.js` resets a password through the pages with two browser contexts logged in: the other one must go to login by itself, and the link must also work when the page remembers a user whose login has expired. `e2e/helpers/mail.js` finds the link in `MAIL_DIR` for both email tests.
 
 ## Environment
 
@@ -83,7 +86,7 @@ A reachable MongoDB is required; the server exits if the connection fails.
 - `socket.js` - `initSocket(httpServer)`: Socket.IO handshake (JWT, live session, existing user), `user:<id>` and `session:<id>` rooms, disconnect at the token's expiry, initial `cart:updated`
 - `config/index.js` - the validated, frozen config (`parseEnv(process.env)` from `config/env.js`)
 - `server.js` - entry point: loads `.env`, validates config, attaches Socket.IO and `app.set("io", io)`, registers `SIGTERM`/`SIGINT` handlers, connects to MongoDB, listens
-- `utils/shutdown.js` - `createShutdown({ app, server, io, closeDatabase, logger, timeoutMs, exit })`: sets `app.set("shuttingDown", true)`, `io.close()` (disconnects sockets, then `server.close()`), closes idle keep-alive connections every 100 ms, waits for requests in progress, closes the database, exits 0. Timeout or a second signal: `closeAllConnections()`, exit 1
+- `utils/shutdown.js` - `createShutdown({ app, server, io, backgroundWorkDone, closeDatabase, logger, timeoutMs, exit })`: sets `app.set("shuttingDown", true)`, `io.close()` (disconnects sockets, then `server.close()`), closes idle keep-alive connections every 100 ms, waits for requests in progress, then for background work, closes the database, exits 0. Timeout or a second signal: `closeAllConnections()`, exit 1
 - `routes/healthRoutes.js` - `/health/live` (process only, never the database) and `/health/ready` (503 when `mongoose.connection` isn't connected or `shuttingDown`); `Cache-Control: no-store`
 - `middleware/shutdown.js` - `Connection: close` on responses while `shuttingDown`
 - `config/db.js` - Mongoose connection
@@ -103,6 +106,10 @@ A reachable MongoDB is required; the server exits if the connection fails.
 - `utils/mailer.js` - `sendMail({ to, subject, text })`: SMTP with `SMTP_URL`, otherwise a file in `MAIL_DIR`; throws if it fails. `createMailer` for tests
 - `utils/emailTokens.js` - `createEmailToken(userId, purpose, lifetimeMs)`, `takeEmailToken(token, purpose)` (returns the user ID once), `deleteEmailTokens(userId, purpose)`: the only code that touches `EmailToken`. A new purpose goes in the model's enum
 - `controllers/emailController.js` - `sendVerificationEmail(req, user)` (never throws), confirming and resending
+- `controllers/passwordController.js` - `forgotPassword`, `resetPassword`
+- `utils/passwords.js` - `hashPassword(password)`, `checkPassword(password, hash)` (compares with `NOBODYS_HASH` without a hash): the only code that uses bcrypt
+- `utils/background.js` - `runInBackground(log, name, task)` for work after the response (errors are logged), `backgroundWorkDone()` for the shutdown and tests. In memory: a crash loses it
+- `utils/closeSockets.js` - `closeSockets(req, room)`
 - `utils/assets.js` - `asset(url)` for views and `fileVersion(path)`: the first 12 hex characters of the content's SHA-256, re-read only when the file's time or size changes
 - `middleware/validate.js` - `validate({ params, query, body })`: checks the request against zod schemas, puts the parsed values in `req.valid`, or answers 400 with `{ success, message, errors: [{ field, message }] }` (`message` is the first error)
 - `schemas/` - zod schemas for request input; `common.js` has `objectId(message)`, `productId` and `text(label)`
@@ -123,6 +130,8 @@ A reachable MongoDB is required; the server exits if the connection fails.
 | POST | `/api/auth/logout-all` | user |
 | POST | `/api/auth/verify-email` | none; `{ token }` from the email |
 | POST | `/api/auth/verify-email/resend` | user |
+| POST | `/api/auth/forgot-password` | none; `{ email }` |
+| POST | `/api/auth/reset-password` | none; `{ token, password }` |
 | GET | `/api/users/profile` | user |
 | GET | `/api/users/admin` | admin |
 | GET | `/api/products`, `/api/products/:id` | none |
@@ -131,7 +140,7 @@ A reachable MongoDB is required; the server exits if the connection fails.
 | PATCH | `/api/cart/items/:productId` | user; `{ action: "increase" \| "decrease" }` |
 | DELETE | `/api/cart/items/:productId` | user |
 
-Pages: `/products`, `/cart`, `/login`, `/register`, `/verify-email`. `/` redirects to `/products`. Health: `GET /health/live`, `GET /health/ready` (503 when not ready), and the original `GET /api/health`; all three are mounted before the rate limiters, and the request logger logs them only when they fail (as `warn`).
+Pages: `/products`, `/cart`, `/login`, `/register`, `/verify-email`, `/forgot-password`, `/reset-password`. `/` redirects to `/products`. Health: `GET /health/live`, `GET /health/ready` (503 when not ready), and the original `GET /api/health`; all three are mounted before the rate limiters, and the request logger logs them only when they fail (as `warn`).
 
 ## Auth
 
@@ -141,10 +150,12 @@ Pages: `/products`, `/cart`, `/login`, `/register`, `/verify-email`. `/` redirec
 - The access token carries the session ID in `sid`. `authenticateUser` and the socket handshake check on every use that the session exists, so deleting a session cancels its tokens at once. A valid signature alone is never enough.
 - `POST /api/auth/logout` deletes the session named by the refresh cookie or the access token, and both cookies. `POST /api/auth/logout-all` deletes all of the user's sessions. Both close the matching sockets with `closeSockets(req, room)`, and so does a refresh that finds a reused token. Any new code that ends a session must do the same.
 - Login calls `startAttempt` before the password check: bcrypt is slow, so counting afterwards lets parallel guesses through. A lock never ends open sessions, because anyone who knows an email can cause one.
-- Login must not reveal who has an account: an unknown email gets the same answers (401, then 429) and the same bcrypt work (`NOBODYS_HASH`). Hash passwords with `BCRYPT_ROUNDS`; if it changes, make a new `NOBODYS_HASH` with it.
+- Login must not reveal who has an account: an unknown email gets the same answers (401, then 429) and the same bcrypt work (`NOBODYS_HASH` in `utils/passwords.js`; if `BCRYPT_ROUNDS` changes, make a new one with it).
+- `forgotPassword` answers before it looks for the user, and gives no error when the email can't be sent: both the answer and its time would tell who has an account.
+- `resetPassword` saves the new password first and ends all sessions after that. `loginUser` creates its session first and then checks that the password hash is still the same. Keep both orders: together they stop a login with the old password that overlaps the reset. A "change password" feature must do the same.
 - `User.emailVerifiedAt` is missing until the user confirms the address (also for users from before week 4). Never require it for login or the cart. `req.user` has it; pages get `emailVerified` in `user`.
 - Links in emails: the host is `config.appUrl`, never `req.host` (an attacker sets it); the token goes after `#`, so it's in no server log; the page has a button that sends a POST, because mail scanners open links.
-- Emails contain nothing a user typed, the name included: anyone can register a stranger's address and would write to them through us. Limit how often one user gets an email, with one atomic update (`verificationSentAt`).
+- Emails contain nothing a user typed, the name included: anyone can register a stranger's address and would write to them through us. Limit how often one user gets an email, with one atomic update (`verificationSentAt`, `resetSentAt`).
 - Pass a recipient to nodemailer as `{ name: "", address }`, never as a string: a string is a list, and `x,victim@example.com` passes our email check.
 - Every sensitive action calls `recordEvent` once it has happened. Never store passwords, tokens or typed input in an event, the email of a failed login included: people type their password there.
 - In the socket handshake, only a bad token or an ended session may answer "Invalid or expired token": `cart-live.js` treats that message as a possible logout. A database error gets its own message.
@@ -158,9 +169,9 @@ Pages: `/products`, `/cart`, `/login`, `/register`, `/verify-email`. `/` redirec
 - After joining its rooms, a socket's session is checked a second time: a logout during the handshake couldn't find it.
 - Browser scripts are classic scripts sharing one global scope, so keep new shared scripts inside an IIFE.
 - The browser keeps only `user` in `localStorage`, a hint for what to show; scripts can't see the token. Never put a token in `localStorage`, a response body or a page.
-- `public/js/session.js` is loaded by the header right after the nav, before page scripts. It shows `[data-auth="user"]` or `[data-auth="guest"]` nav items (with the name in `#nav-user-name`), and the `[data-auth="unverified"]` notice, and exposes `window.Session`: `start(user)`, `clear()`, `isLoggedIn()`, `emailConfirmed(userId)`, `fetch(url, options)`, `refresh()`, `logOut(sendRequest)`, `isLoggingOut()` and `handleUnauthorized()`.
+- `public/js/session.js` is loaded by the header right after the nav, before page scripts. It shows `[data-auth="user"]` or `[data-auth="guest"]` nav items (with the name in `#nav-user-name`), and the `[data-auth="unverified"]` notice, and exposes `window.Session`: `start(user)`, `clear()`, `isLoggedIn()`, `emailConfirmed(userId)`, `loginsEnded(userId)`, `fetch(url, options)`, `refresh()`, `logOut(sendRequest)`, `isLoggingOut()` and `handleUnauthorized()`.
 - Page scripts use `window.Session.fetch` for every request that needs a login, never plain `fetch`: on a 401 it refreshes (one shared request per page) and repeats the request once. Only a 401 from `/refresh` means logged out; other failures throw. `cart-live.js` does the same when the socket rejects the token.
-- On a 401 that remains, they call `window.Session.handleUnauthorized()`. It clears the session and redirects to `/login?expired=1` (not on `/login` or `/register`), where `auth.js` shows "Your session has expired".
+- On a 401 that remains, they call `window.Session.handleUnauthorized()`. It clears the session and redirects to `/login?expired=1` (not on `GUEST_PAGES`: login, register and the pages opened from an email, which would lose their link), where `auth.js` shows "Your session has expired".
 - `User.password` has `select: false`; use `.select("+password")` only to verify credentials.
 - New users get the `customer` role. No route creates an admin.
 
@@ -172,7 +183,7 @@ Pages: `/products`, `/cart`, `/login`, `/register`, `/verify-email`. `/` redirec
 - GET routes must never change anything: the CSRF check skips them.
 - Pages send changes with `fetch`, never a plain HTML form: helmet's `Referrer-Policy: no-referrer` makes browsers send `Origin: null` for form posts, which the CSRF check refuses.
 - Every `<form>` with a password or token still has `method="post"`, for when its script doesn't load: the default, GET, puts the fields in the page address and the server log.
-- Password rules (8 characters, 72 bytes) belong in `registerBody` only. `loginBody` checks presence, so a rule change never locks out existing users.
+- Password rules (8 characters, 72 bytes) belong in `newPassword` (used by `registerBody` and `resetPasswordBody`) only. `loginBody` checks presence, so a rule change never locks out existing users.
 - Express 5 leaves `req.body` undefined when no body is sent (`validate` treats it as `{}`), and `req.query` is a read-only getter, which is why results go in `req.valid`.
 - Build dynamic DOM with `textContent` and `createElement`; use `<%= %>` in views.
 - The CSP allows scripts, styles, `fetch` and sockets from this server only (images also from any `https:` URL). No inline `<script>`, `<style>`, `style="…"` or `onclick=`: put code in `public/js/` and styles in `public/css/style.css`. A new external host must be added to `middleware/security.js`.

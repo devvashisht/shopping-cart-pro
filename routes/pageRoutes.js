@@ -43,4 +43,18 @@ router.get("/verify-email", (req, res) => {
     });
 });
 
+// FORGOTTEN PASSWORD: asking for a link
+router.get("/forgot-password", (req, res) => {
+    res.render("forgot-password", {
+        title: "Forgot Your Password?"
+    });
+});
+
+// The link in the email that lets the user choose a new password
+router.get("/reset-password", (req, res) => {
+    res.render("reset-password", {
+        title: "Choose a New Password"
+    });
+});
+
 module.exports = router;
