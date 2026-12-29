@@ -12,6 +12,9 @@ const ACTIONS = [
     "login_failed",
     // Too many wrong passwords in a row
     "account_locked",
+    // Asked for a link to choose a new password, and used it
+    "password_reset_requested",
+    "password_reset",
     "logout",
     "logout_all",
     // A used refresh token came back: someone has a copy

@@ -33,7 +33,10 @@ const userSchema = new mongoose.Schema(
         emailVerifiedAt: Date,
 
         // When we last sent that link, to limit how often
-        verificationSentAt: Date
+        verificationSentAt: Date,
+
+        // The same for the link to choose a new password
+        resetSentAt: Date
     },
     {
         timestamps: true

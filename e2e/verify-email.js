@@ -10,33 +10,17 @@
 require("dotenv").config({ quiet: true });
 
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const { chromium } = require("playwright-core");
 
+const { linkSentTo } = require("./helpers/mail");
+
 const BASE_URL = process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`;
-const MAIL_DIR = process.env.MAIL_DIR || "mail";
 
 const headless = process.env.HEADLESS === "1";
 const slowMo = Number(process.env.SLOW_MO || (headless ? 0 : 300));
 
 function step(message) {
     console.log(`✔ ${message}`);
-}
-
-function linkSentTo(email) {
-    const names = fs.existsSync(MAIL_DIR) ? fs.readdirSync(MAIL_DIR).sort().reverse() : [];
-    const mail = names
-        .map((name) => fs.readFileSync(path.join(MAIL_DIR, name), "utf8"))
-        .find((text) => text.includes(`To: ${email}\n`));
-
-    assert.ok(
-        mail,
-        `No email in "${MAIL_DIR}". Is SMTP_URL set, or does the server run elsewhere?`
-    );
-
-    // The path only: APP_URL may differ from BASE_URL
-    return mail.match(/\/verify-email#token=[\w-]+/)[0];
 }
 
 async function run() {
@@ -61,7 +45,7 @@ async function run() {
         await page.fill("#password", "password123");
         await page.click("#register-btn");
         await page.waitForURL("**/login");
-        const link = linkSentTo(email);
+        const link = await linkSentTo(email, "/verify-email");
         step("Registered, and an email with a link was sent");
 
         await page.fill("#email", email);

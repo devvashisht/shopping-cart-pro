@@ -20,6 +20,7 @@ const app = require("./app");
 const initSocket = require("./socket");
 const connectDB = require("./config/db");
 const { disconnectDB } = connectDB;
+const { backgroundWorkDone } = require("./utils/background");
 const { createShutdown } = require("./utils/shutdown");
 
 const PORT = config.port;
@@ -32,11 +33,12 @@ const io = initSocket(server);
 app.set("io", io);
 
 // SIGTERM: a deploy, `docker stop`, Kubernetes. SIGINT: Ctrl+C.
-// Finish the requests in progress, then close the database and exit.
+// Finish the requests and emails in progress, then close the database and exit.
 const shutdown = createShutdown({
     app,
     server,
     io,
+    backgroundWorkDone,
     closeDatabase: disconnectDB,
     logger,
     timeoutMs: config.shutdownTimeoutMs,

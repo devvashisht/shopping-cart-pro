@@ -1,7 +1,6 @@
 const mongoose = require("mongoose");
 
 const User = require("../models/User");
-const bcrypt = require("bcrypt");
 const { signAccessToken, verifyAccessToken, readAccessToken } = require("../utils/accessToken");
 const {
     createSession,
@@ -17,16 +16,10 @@ const {
     readRefreshCookie
 } = require("../utils/authCookie");
 const { recordEvent } = require("../utils/audit");
+const { closeSockets } = require("../utils/closeSockets");
+const { hashPassword, checkPassword } = require("../utils/passwords");
 const { sendVerificationEmail } = require("./emailController");
 const { startAttempt, clearAttempts } = require("../utils/loginAttempts");
-
-// How slow a password check is. One more doubles the time.
-const BCRYPT_ROUNDS = 12;
-
-// Checked when nobody has the email, so the answer takes as long as for a
-// wrong password and doesn't reveal who has an account. It is the hash of a
-// random value nobody knows, with the same number of rounds.
-const NOBODYS_HASH = "$2b$12$j7yxh7NsDjsSGku.w.kEoOGRz/O.om7SVm4THsbfGfXlrUNKOrEj6";
 
 // What pages may know about the user. They keep it in localStorage.
 const describeUser = (user) => ({
@@ -54,14 +47,11 @@ async function registerUser(req, res, next) {
             });
         }
 
-        // Hash password
-        const hashedPassword = await bcrypt.hash(password, BCRYPT_ROUNDS);
-
         // Create user
         const user = await User.create({
             name,
             email,
-            password: hashedPassword,
+            password: await hashPassword(password),
             verificationSentAt: new Date()
         });
 
@@ -108,8 +98,8 @@ async function loginUser(req, res, next) {
         // string; sanitizeFilter is the backstop (see registerUser)
         const user = await User.findOne(mongoose.sanitizeFilter({ email })).select("+password");
 
-        // Compare password
-        const isPasswordValid = await bcrypt.compare(password, user?.password ?? NOBODYS_HASH);
+        // Just as slow without a user, so the time doesn't tell either
+        const isPasswordValid = await checkPassword(password, user?.password);
 
         if (!user || !isPasswordValid) {
             // Without a user, the typed email isn't recorded either: people
@@ -129,6 +119,18 @@ async function loginUser(req, res, next) {
         await clearAttempts(email);
         const session = await createSession(user._id);
 
+        // The password may have been reset while we checked the old one. The
+        // reset saves the new password first and then ends all sessions: it
+        // either ended this one, or we see the new password here.
+        if (!(await User.exists({ _id: user._id, password: user.password }))) {
+            await endSessionById(session.sessionId);
+
+            return res.status(401).json({
+                success: false,
+                message: "Invalid email or password"
+            });
+        }
+
         // In cookies, not in the body: page scripts must never see the tokens
         setAuthCookie(res, signAccessToken(user._id, session.sessionId));
         setRefreshCookie(res, session.refreshToken, session.expiresAt);
@@ -143,12 +145,6 @@ async function loginUser(req, res, next) {
     } catch (error) {
         next(error);
     }
-}
-
-// Closes the live connections that belong to an ended login: one session's,
-// or all of a user's. The rooms are joined in socket.js.
-function closeSockets(req, room) {
-    req.app.get("io")?.in(room).disconnectSockets(true);
 }
 
 // Swaps the refresh token for a new pair. Pages call this by themselves when

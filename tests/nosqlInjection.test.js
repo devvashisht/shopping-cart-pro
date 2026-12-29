@@ -86,6 +86,16 @@ test("confirming an email refuses an operator as the token", async () => {
     expect(res.status).toBe(400);
 });
 
+test.each([
+    ["/forgot-password", "email", { email: { $ne: null } }],
+    ["/reset-password", "token", { token: { $ne: null }, password: PASSWORD }],
+    ["/reset-password", "password", { token: "x".repeat(43), password: { $ne: null } }]
+])("%s refuses an operator as the %s", async (path, _field, body) => {
+    const res = await request(app).post(`/api/auth${path}`).send(body);
+
+    expect(res.status).toBe(400);
+});
+
 describe("cart and product routes refuse operator objects", () => {
     let token;
     let product;

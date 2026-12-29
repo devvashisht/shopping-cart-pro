@@ -51,7 +51,7 @@ describe("page routes", () => {
 
     // Without a method, a browser whose script didn't load puts the password in
     // the page's address, and from there in the server log
-    test.each(["/login", "/register", "/verify-email"])(
+    test.each(["/login", "/register", "/verify-email", "/forgot-password", "/reset-password"])(
         "%s never sends its form as a GET",
         async (path) => {
             const res = await request(app).get(path);
@@ -62,7 +62,14 @@ describe("page routes", () => {
         }
     );
 
-    test.each(["/cart", "/login", "/register", "/verify-email"])("%s renders", async (path) => {
+    test.each([
+        "/cart",
+        "/login",
+        "/register",
+        "/verify-email",
+        "/forgot-password",
+        "/reset-password"
+    ])("%s renders", async (path) => {
         const res = await request(app).get(path);
 
         expect(res.status).toBe(200);

@@ -50,6 +50,13 @@ The link works once, for 24 hours. If it wasn't you, ignore this email.`
     }
 }
 
+// The user has used a link that we sent to their address
+async function confirmAddress(req, userId) {
+    await User.updateOne({ _id: userId }, { $set: { emailVerifiedAt: new Date() } });
+    await deleteEmailTokens(userId, PURPOSE);
+    await recordEvent(req, "email_verified", userId);
+}
+
 // The button on /verify-email. Needs no login: people often open the link on
 // another device than the one they registered on.
 async function verifyEmail(req, res, next) {
@@ -63,9 +70,7 @@ async function verifyEmail(req, res, next) {
             });
         }
 
-        await User.updateOne({ _id: userId }, { $set: { emailVerifiedAt: new Date() } });
-        await deleteEmailTokens(userId, PURPOSE);
-        await recordEvent(req, "email_verified", userId);
+        await confirmAddress(req, userId);
 
         res.status(200).json({
             success: true,
@@ -126,4 +131,4 @@ async function resendVerification(req, res, next) {
     }
 }
 
-module.exports = { sendVerificationEmail, verifyEmail, resendVerification };
+module.exports = { sendVerificationEmail, confirmAddress, verifyEmail, resendVerification };

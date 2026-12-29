@@ -87,8 +87,9 @@ describe("auth limiter", () => {
         expect((await refresh()).status).toBe(401);
     });
 
-    // Its token can't be guessed either, and an old link isn't an attack
-    test.each(["/verify-email", "/verify-email/resend"])(
+    // Their tokens can't be guessed either, and an old link isn't an attack.
+    // Whoever typed too many wrong passwords needs /forgot-password the most.
+    test.each(["/verify-email", "/verify-email/resend", "/forgot-password", "/reset-password"])(
         "doesn't count or block %s",
         async (path) => {
             const testApp = authApp({ limit: 1 });

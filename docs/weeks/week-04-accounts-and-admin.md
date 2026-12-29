@@ -88,6 +88,19 @@ Finish phase 2:
 - Tests: `tests/emailVerification.test.js`, `tests/mailer.test.js` (against a small real SMTP server) and `e2e/verify-email.js`. 34 new or changed tests failed first, and the 5 for the mailer couldn't start without the code. 430 tests in all.
 - **Limits:** registration waits for the mail server. After confirming on another device, the notice stays until the next login or until its button is pressed. No real email provider was tried.
 
+### 4. Password reset
+
+- "Forgot your password?" on the login page opens `/forgot-password`. The link it sends works once, for 30 minutes, and opens a form on `/reset-password`.
+- The answer is the same for every email and is sent **before** the server looks for the user. With a mail server that needs 1.5 s, it took 12.6 ms for known and 12.1 ms for unknown emails (medians of 30 on one laptop).
+- A new password ends all of the user's sessions, closes their live connections and lifts a lockout. The user then logs in; the link itself is no login.
+- A login with the old password that overlaps the reset is refused: `loginUser` checks after creating its session that the password is still the same.
+- `utils/background.js` runs work after the response, and the shutdown waits for it. Tested with the real server: told to stop while sending, it sent the email and exited with 0 after 1.6 s.
+- **Added to the plan:** using the link also confirms the address; the two routes don't share the limit for wrong passwords, which would have blocked exactly the users who need them; the audit events `password_reset_requested` and `password_reset`.
+- **Fixed on the way:** a page opened from an email went to `/login` when it remembered a user whose login had expired, and lost the link. This also affected `/verify-email` from step 3.
+- `hashPassword`, `checkPassword` and `closeSockets` moved out of `authController.js`, because two controllers need them.
+- Tests: `tests/passwordReset.test.js` (26), `tests/background.test.js` (2), 11 new cases in four other files, and `e2e/password-reset.js`. 37 failed before the code existed; the 2 for `utils/background.js` were written with it. Nine safeguards were then removed one at a time, and a test noticed each. 469 tests in all.
+- **Limits:** a crash while sending loses the email, until a job queue replaces this in phase 5. A user isn't told when the email can't be sent. There is no page to change a password while logged in.
+
 ## What I learned
 
 - **A server log and an audit log answer different questions.** The first says how the app is doing, the second what people did. A shared request ID connects them.
@@ -99,6 +112,9 @@ Finish phase 2:
 - **An email from the shop is a message in its name.** An attacker could choose the link's host (through the `Host` header), the text (through their name) or a second recipient (through a comma in the address).
 - **Opening a link isn't a decision; pressing a button is.** That is one more reason why GET must change nothing.
 - **What comes after `#` stays in the browser**, which makes it the right place for a secret in a link.
+- **"All sessions are ended" is true only for a moment.** A slow login that started earlier can finish later, so it has to look again at the end.
+- **Protections can work against each other.** The limit for wrong passwords would have refused the person who needed a new one most.
+- **Work after the response needs an owner**: someone who logs its errors, and a shutdown that waits for it.
 
 ## Open questions
 
