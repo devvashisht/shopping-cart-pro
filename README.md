@@ -87,4 +87,4 @@ There is also a [longer explanation with a diagram](docs/steps/week-04/step-03-e
 
 ---
 
-Previous: [Ten wrong passwords lock an account for 15 minutes](https://github.com/devvashisht/shopping-cart-pro/tree/week-04/step-02-account-lockout)
+Previous: [Ten wrong passwords lock an account for 15 minutes](https://github.com/devvashisht/shopping-cart-pro/tree/week-04/step-02-account-lockout) · Next: [A forgotten password no longer means a lost account](https://github.com/devvashisht/shopping-cart-pro/tree/week-04/step-04-password-reset)
