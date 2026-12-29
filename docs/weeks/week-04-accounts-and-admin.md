@@ -101,6 +101,19 @@ Finish phase 2:
 - Tests: `tests/passwordReset.test.js` (26), `tests/background.test.js` (2), 11 new cases in four other files, and `e2e/password-reset.js`. 37 failed before the code existed; the 2 for `utils/background.js` were written with it. Nine safeguards were then removed one at a time, and a test noticed each. 469 tests in all.
 - **Limits:** a crash while sending loses the email, until a job queue replaces this in phase 5. A user isn't told when the email can't be sent. There is no page to change a password while logged in.
 
+### 5. Admin product management
+
+- `node makeAdmin.js <email>` makes an existing user an admin, and `--remove` a customer again. No API route can do that.
+- `POST`, `PATCH` and `DELETE` on `/api/products`, for admins only. The checks run in this order: login (401), role (403), input (400). The role comes from the database on every request, so losing it works at once.
+- `/admin/products` lists the products and has one form to add or edit them. The page holds no data itself.
+- An edit sends only the changed fields, and the server sets only those, in one atomic update. A form that was open for a while doesn't undo what another admin saved since.
+- Images must be full `https://` addresses, prices above 0 with at most 2 decimals, and stock a whole number.
+- `tests/access.test.js` lists every API route and who may call it. A new route fails the test until it is on the list. It also checks that sending another user's ID changes nothing.
+- **Added to the plan:** `makeAdmin.js` refuses an address that isn't confirmed, because anyone could have registered the owner's address first; the audit events `admin_granted`, `admin_removed`, `product_created`, `product_updated` and `product_deleted`.
+- **Fixed on the way:** `middleware/validate.js` replaced the message of a rule about the whole body ("Nothing to change") with "body must be an object".
+- Tests: `tests/adminProducts.test.js` (62), `tests/access.test.js` (21), `tests/makeAdmin.test.js` (5), 5 new cases in two other files, and `e2e/admin-products.js`. 73 failed before the code existed, the 5 for the script couldn't start, and one was written with the code. Ten safeguards were then removed one at a time; the tests noticed nine, and the test for the tenth was improved until it did. 562 tests in all.
+- **Limits:** the audit log doesn't hold old and new values. An open cart page shows the old price until it is reloaded or the cart changes. If two admins change the same field, the last one wins. A cart can hold more than is left after the stock was lowered, so placing an order in week 5 must check again. There is no image upload.
+
 ## What I learned
 
 - **A server log and an audit log answer different questions.** The first says how the app is doing, the second what people did. A shared request ID connects them.
@@ -115,6 +128,10 @@ Finish phase 2:
 - **"All sessions are ended" is true only for a moment.** A slow login that started earlier can finish later, so it has to look again at the end.
 - **Protections can work against each other.** The limit for wrong passwords would have refused the person who needed a new one most.
 - **Work after the response needs an owner**: someone who logs its errors, and a shutdown that waits for it.
+- **A form that stays open is a slow lost update.** Sending only what changed avoids it without locks or version numbers.
+- **A default can erase data.** In a zod schema for edits, a missing field with a default gets the default, and overwrites what was saved.
+- **The setup step needs a threat model too.** Safe routes don't help if the script that hands out the role trusts an address that anyone can register.
+- **Break the code to test the tests.** One test passed with its safeguard removed, because its input was refused for another reason.
 
 ## Open questions
 

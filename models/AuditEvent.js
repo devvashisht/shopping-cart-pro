@@ -18,7 +18,14 @@ const ACTIONS = [
     "logout",
     "logout_all",
     // A used refresh token came back: someone has a copy
-    "token_reuse"
+    "token_reuse",
+    // With makeAdmin.js on the server
+    "admin_granted",
+    "admin_removed",
+    // By an admin
+    "product_created",
+    "product_updated",
+    "product_deleted"
 ];
 
 const KEEP_SECONDS = 90 * 24 * 60 * 60;
@@ -31,11 +38,17 @@ const auditEventSchema = new mongoose.Schema(
             required: true
         },
 
-        // Whose account it is about. Missing when nobody has the email that
-        // was typed at login
+        // Whose account it is about, or which admin changed a product. Missing
+        // when nobody has the email that was typed at login
         user: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "User"
+        },
+
+        // Only for the product_ actions. The product may be deleted since.
+        product: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Product"
         },
 
         ip: String,

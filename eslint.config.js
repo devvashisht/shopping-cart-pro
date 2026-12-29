@@ -58,6 +58,7 @@ module.exports = [
     {
         files: [
             "seedProduct.js",
+            "makeAdmin.js",
             "server.js",
             "e2e/**/*.js",
             "demo/**/*.js",

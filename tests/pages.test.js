@@ -51,16 +51,18 @@ describe("page routes", () => {
 
     // Without a method, a browser whose script didn't load puts the password in
     // the page's address, and from there in the server log
-    test.each(["/login", "/register", "/verify-email", "/forgot-password", "/reset-password"])(
-        "%s never sends its form as a GET",
-        async (path) => {
-            const res = await request(app).get(path);
+    test.each([
+        "/login",
+        "/register",
+        "/verify-email",
+        "/forgot-password",
+        "/reset-password",
+        "/admin/products"
+    ])("%s never sends its form as a GET", async (path) => {
+        const res = await request(app).get(path);
 
-            expect(res.text.match(/<form[^>]*>/g)).toEqual([
-                expect.stringContaining('method="post"')
-            ]);
-        }
-    );
+        expect(res.text.match(/<form[^>]*>/g)).toEqual([expect.stringContaining('method="post"')]);
+    });
 
     test.each([
         "/cart",
@@ -68,12 +70,29 @@ describe("page routes", () => {
         "/register",
         "/verify-email",
         "/forgot-password",
-        "/reset-password"
+        "/reset-password",
+        "/admin/products"
     ])("%s renders", async (path) => {
         const res = await request(app).get(path);
 
         expect(res.status).toBe(200);
         expect(res.type).toBe("text/html");
+    });
+
+    // Anyone can open the page. The API checks who changes something.
+    test("the admin page itself contains no products", async () => {
+        await createProduct({ name: "Secret Gadget" });
+
+        const res = await request(app).get("/admin/products");
+
+        expect(res.status).toBe(200);
+        expect(res.text).not.toContain("Secret Gadget");
+    });
+
+    test("the link to it is hidden until the script finds an admin", async () => {
+        const res = await request(app).get("/products");
+
+        expect(res.text).toMatch(/<a href="\/admin\/products" data-auth="admin" hidden>/);
     });
 
     test("every page loads session.js and has both guest and user nav links", async () => {
