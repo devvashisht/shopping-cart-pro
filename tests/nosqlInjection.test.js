@@ -7,6 +7,7 @@ const request = require("supertest");
 const mongoose = require("mongoose");
 
 const app = require("../app");
+const Product = require("../models/Product");
 const User = require("../models/User");
 const { connectTestDB, clearTestDB, disconnectTestDB } = require("./helpers/db");
 const { createUser, createProduct, PASSWORD } = require("./helpers/factory");
@@ -123,6 +124,23 @@ describe("cart and product routes refuse operator objects", () => {
             .send({ action: { $ne: null } });
 
         expect(res.status).toBe(400);
+    });
+
+    // Next to a field that is right, so the request itself is accepted
+    test("editing a product with an update operator changes only the real field", async () => {
+        const admin = await createUser({ role: "admin" });
+
+        const res = await request(app)
+            .patch(`/api/products/${product._id}`)
+            .set("Authorization", `Bearer ${admin.token}`)
+            .send({ name: "New name", $inc: { stock: 100 }, $unset: { image: 1 } });
+
+        expect(res.status).toBe(200);
+        expect(await Product.findById(product._id).lean()).toMatchObject({
+            name: "New name",
+            stock: product.stock,
+            image: product.image
+        });
     });
 
     // Route params are always strings, but "$ne" must still be refused as an ID

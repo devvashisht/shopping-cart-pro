@@ -19,16 +19,18 @@ A learning project: the shopping cart from `c:\project\nodejsBasic\shopping-cart
 ```
 npm install
 node seedProduct.js   # DESTRUCTIVE: deletes all products, then inserts 4 samples
+node makeAdmin.js <email> [--remove]   # admin role; the email must be confirmed
 npm run dev           # nodemon
 npm start             # node
 npm test              # Jest + Supertest API tests on an in-memory MongoDB
-npm run test:e2e      # the six browser tests below; needs the server running
+npm run test:e2e      # the seven browser tests below; needs the server running
 npm run test:e2e:flow         # e2e/cart-flow.js only
 npm run test:e2e:concurrency  # e2e/cart-concurrency.js only
 npm run test:e2e:csrf         # e2e/csrf.js only
 npm run test:e2e:session      # e2e/session.js only
 npm run test:e2e:verify       # e2e/verify-email.js only
 npm run test:e2e:reset        # e2e/password-reset.js only
+npm run test:e2e:admin        # e2e/admin-products.js only
 npm run lint          # ESLint: likely bugs (undefined names, unused vars, ==)
 npm run format        # Prettier: rewrite files in the house style
 npm run format:check  # Prettier: list files that aren't formatted (no changes)
@@ -36,7 +38,7 @@ npm run format:check  # Prettier: list files that aren't formatted (no changes)
 
 Run these from this folder, since `dotenv` loads `.env` from the current working directory. Run `npm run lint` and `npm run format:check` before committing; both must pass.
 
-`eslint.config.js` (flat config) gives Node globals to server code, browser globals plus `io` to `public/js/` (classic scripts), and Jest globals to `tests/`; `no-console` is an error except in `server.js`, `seedProduct.js`, `e2e/`, `demo/` and Jest's global setup. `eslint-config-prettier` turns off ESLint's style rules, so the two never disagree. `.prettierrc.json`: 4 spaces (2 in JSON), double quotes, semicolons, no trailing commas, 100 columns, `endOfLine: auto` (Windows checkouts are CRLF). `.prettierignore` skips `docs/`, Markdown and `views/` (Prettier can't parse EJS). Formatting-only commits go in `.git-blame-ignore-revs`.
+`eslint.config.js` (flat config) gives Node globals to server code, browser globals plus `io` to `public/js/` (classic scripts), and Jest globals to `tests/`; `no-console` is an error except in `server.js`, `seedProduct.js`, `makeAdmin.js`, `e2e/`, `demo/` and Jest's global setup. `eslint-config-prettier` turns off ESLint's style rules, so the two never disagree. `.prettierrc.json`: 4 spaces (2 in JSON), double quotes, semicolons, no trailing commas, 100 columns, `endOfLine: auto` (Windows checkouts are CRLF). `.prettierignore` skips `docs/`, Markdown and `views/` (Prettier can't parse EJS). Formatting-only commits go in `.git-blame-ignore-revs`.
 
 `npm test` never reads `.env`. `tests/globalSetup.js` starts one mongodb-memory-server for the run (60 s start limit, because a newly downloaded binary can start slowly the first time); each test file gets its own database through `tests/helpers/db.js` and is cleared after every test. `tests/setupEnv.js` sets a test `JWT_SECRET`, a placeholder `MONGO_URI` (never connected to), `CORS_ORIGINS=http://allowed.example` and very high rate limits (every Supertest request comes from 127.0.0.1); emails are saved in a temporary `MAIL_DIR` (`tests/helpers/mail.js` reads them and can make sending fail); `tests/rateLimit.test.js` builds its own limiters with small limits. `tests/helpers/factory.js` creates users (each with a `Session` and an access token for it) and products directly in the database; `signToken(userId)` without `sessionId` makes a token the server refuses. `tests/socket.test.js` runs `app` and `initSocket` on a real server with `socket.io-client`; to prove an event did *not* arrive, trigger a later one and check it comes first, never sleep. Work that goes on after the response is awaited with `backgroundWorkDone()`. A test file that doesn't connect to the database must only call routes that don't query it: each query waits 10 s for a connection. Jest only looks in `tests/`, so `e2e/` is not picked up.
 
@@ -52,7 +54,9 @@ The test helper passes `runtimeAdapters: { os }` to `mongoose.connect`. Without 
 
 `e2e/verify-email.js` registers in the browser, reads the link from the newest matching file in `MAIL_DIR` (so the server must run in this folder without `SMTP_URL`), and checks that opening it confirms nothing, the button does, and the token is never in an address sent to the server.
 
-`e2e/password-reset.js` resets a password through the pages with two browser contexts logged in: the other one must go to login by itself, and the link must also work when the page remembers a user whose login has expired. `e2e/helpers/mail.js` finds the link in `MAIL_DIR` for both email tests.
+`e2e/password-reset.js` resets a password through the pages with two browser contexts logged in: the other one must go to login by itself, and the link must also work when the page remembers a user whose login has expired. `e2e/helpers/mail.js` finds the link in `MAIL_DIR` for the tests that need an email.
+
+`e2e/admin-products.js` runs `makeAdmin.js` with the same `.env` as the server, so both use the same database. Its user is an admin for a moment, so it has a random password, and the `finally` block takes the role away and deletes the product.
 
 ## Environment
 
@@ -101,7 +105,8 @@ A reachable MongoDB is required; the server exits if the connection fails.
 - `utils/authCookie.js` - `setAuthCookie(res, token)`, `setRefreshCookie(res, token, expiresAt)`, `clearAuthCookies(res)`, `readAuthCookie(cookieHeader)` (used by `utils/accessToken.js` and `socket.js`), `readRefreshCookie(cookieHeader)`
 - `utils/accessToken.js` - `signAccessToken(userId, sessionId)`, `verifyAccessToken(token)`, `readAccessToken(req)`: the only code that signs or verifies JWTs
 - `utils/sessions.js` - `createSession(userId)`, `refreshSession(token)`, `isSessionActive(sessionId, userId)`, `endSession(refreshToken)`, `endSessionById(id)`, `endAllSessions(userId)`: the only code that touches `Session`. `endSession` and `endSessionById` return `{ sessionId, userId }` of the session they ended, or `undefined`; `refreshSession` returns `{ ended }` with the same when a reused token ended it
-- `utils/audit.js` - `recordEvent(req, action, userId)`: the only code that writes `AuditEvent`. Never throws; a failed write is logged. A new action goes in `ACTIONS` in the model
+- `makeAdmin.js` - `changeRole(email, role)` and the command line around it: the only code that changes a role
+- `utils/audit.js` - `recordEvent(req, action, userId, { product }?)`: the only code that writes `AuditEvent`. Never throws; a failed write is logged. A new action goes in `ACTIONS` in the model
 - `utils/loginAttempts.js` - `startAttempt(email)` (counts one attempt, returns `{ allowed, last, retryAfterSeconds }`), `clearAttempts(email)`: the only code that touches `LoginAttempts`. 10 attempts, then a 15-minute lock
 - `utils/mailer.js` - `sendMail({ to, subject, text })`: SMTP with `SMTP_URL`, otherwise a file in `MAIL_DIR`; throws if it fails. `createMailer` for tests
 - `utils/emailTokens.js` - `createEmailToken(userId, purpose, lifetimeMs)`, `takeEmailToken(token, purpose)` (returns the user ID once), `deleteEmailTokens(userId, purpose)`: the only code that touches `EmailToken`. A new purpose goes in the model's enum
@@ -111,7 +116,7 @@ A reachable MongoDB is required; the server exits if the connection fails.
 - `utils/background.js` - `runInBackground(log, name, task)` for work after the response (errors are logged), `backgroundWorkDone()` for the shutdown and tests. In memory: a crash loses it
 - `utils/closeSockets.js` - `closeSockets(req, room)`
 - `utils/assets.js` - `asset(url)` for views and `fileVersion(path)`: the first 12 hex characters of the content's SHA-256, re-read only when the file's time or size changes
-- `middleware/validate.js` - `validate({ params, query, body })`: checks the request against zod schemas, puts the parsed values in `req.valid`, or answers 400 with `{ success, message, errors: [{ field, message }] }` (`message` is the first error)
+- `middleware/validate.js` - `validate({ params, query, body })`: checks the request against zod schemas, puts the parsed values in `req.valid`, or answers 400 with `{ success, message, errors: [{ field, message }] }` (`message` is the first error). A schema's own rule about the whole body (`refine`) keeps its message
 - `schemas/` - zod schemas for request input; `common.js` has `objectId(message)`, `productId` and `text(label)`
 - `middleware/errorHandler.js` - mounted last: unreadable requests (malformed JSON, too large, bad URL encoding) get their own 4xx, everything else a 500
 - `utils/origin.js` - `isOriginAllowed(origin, { host, allowlist })`: same origin, an allowlisted origin, or no `Origin` header; used by Socket.IO's `allowRequest` and `middleware/csrf.js`
@@ -135,12 +140,15 @@ A reachable MongoDB is required; the server exits if the connection fails.
 | GET | `/api/users/profile` | user |
 | GET | `/api/users/admin` | admin |
 | GET | `/api/products`, `/api/products/:id` | none |
+| POST | `/api/products` | admin; `{ name, image, price, stock, description? }` |
+| PATCH | `/api/products/:id` | admin; any of these fields |
+| DELETE | `/api/products/:id` | admin |
 | GET | `/api/cart` | user |
 | POST | `/api/cart/add` | user; `{ productId, quantity? }` |
 | PATCH | `/api/cart/items/:productId` | user; `{ action: "increase" \| "decrease" }` |
 | DELETE | `/api/cart/items/:productId` | user |
 
-Pages: `/products`, `/cart`, `/login`, `/register`, `/verify-email`, `/forgot-password`, `/reset-password`. `/` redirects to `/products`. Health: `GET /health/live`, `GET /health/ready` (503 when not ready), and the original `GET /api/health`; all three are mounted before the rate limiters, and the request logger logs them only when they fail (as `warn`).
+Pages: `/products`, `/cart`, `/login`, `/register`, `/verify-email`, `/forgot-password`, `/reset-password`, `/admin/products`. `/` redirects to `/products`. Health: `GET /health/live`, `GET /health/ready` (503 when not ready), and the original `GET /api/health`; all three are mounted before the rate limiters, and the request logger logs them only when they fail (as `warn`).
 
 ## Auth
 
@@ -173,7 +181,9 @@ Pages: `/products`, `/cart`, `/login`, `/register`, `/verify-email`, `/forgot-pa
 - Page scripts use `window.Session.fetch` for every request that needs a login, never plain `fetch`: on a 401 it refreshes (one shared request per page) and repeats the request once. Only a 401 from `/refresh` means logged out; other failures throw. `cart-live.js` does the same when the socket rejects the token.
 - On a 401 that remains, they call `window.Session.handleUnauthorized()`. It clears the session and redirects to `/login?expired=1` (not on `GUEST_PAGES`: login, register and the pages opened from an email, which would lose their link), where `auth.js` shows "Your session has expired".
 - `User.password` has `select: false`; use `.select("+password")` only to verify credentials.
-- New users get the `customer` role. No route creates an admin.
+- New users get the `customer` role. No route changes a role, only `makeAdmin.js`, which refuses an unconfirmed address: anyone can register any address.
+- Routes for admins use `authenticateUser, authorizeRoles("admin")` before `validate`. The role comes from the database on every request; `user.role` in `localStorage` only shows the menu link (`[data-auth="admin"]`). Admin pages contain no data, because page routes don't check the login.
+- Every new API route goes in the `ACCESS` list in `tests/access.test.js`, with who may call it.
 
 ## Conventions
 
@@ -183,12 +193,13 @@ Pages: `/products`, `/cart`, `/login`, `/register`, `/verify-email`, `/forgot-pa
 - GET routes must never change anything: the CSRF check skips them.
 - Pages send changes with `fetch`, never a plain HTML form: helmet's `Referrer-Policy: no-referrer` makes browsers send `Origin: null` for form posts, which the CSRF check refuses.
 - Every `<form>` with a password or token still has `method="post"`, for when its script doesn't load: the default, GET, puts the fields in the page address and the server log.
+- A schema for a `PATCH` has no `.default()`: zod fills it in for a missing field, which overwrites what is saved. The admin form sends only changed fields, so an old form can't undo another admin's change.
 - Password rules (8 characters, 72 bytes) belong in `newPassword` (used by `registerBody` and `resetPasswordBody`) only. `loginBody` checks presence, so a rule change never locks out existing users.
 - Express 5 leaves `req.body` undefined when no body is sent (`validate` treats it as `{}`), and `req.query` is a read-only getter, which is why results go in `req.valid`.
 - Build dynamic DOM with `textContent` and `createElement`; use `<%= %>` in views.
 - The CSP allows scripts, styles, `fetch` and sockets from this server only (images also from any `https:` URL). No inline `<script>`, `<style>`, `style="…"` or `onclick=`: put code in `public/js/` and styles in `public/css/style.css`. A new external host must be added to `middleware/security.js`.
 - In views, link to files in `public/` with `<%= asset('/js/x.js') %>`, never a bare path: a bare path works but is revalidated on every page view. `asset` throws if the file doesn't exist.
-- Log with `req.log` inside a request (it carries the request ID), `logger` from `utils/logger.js` elsewhere, and pass errors as `{ err }`, except errors from body-parser: they carry the raw request body (`err.body`), passwords included, so `errorHandler` logs only their status and type. No `console.*` in app code (only `seedProduct.js` and the config error in `server.js`, which runs before the logger exists).
+- Log with `req.log` inside a request (it carries the request ID), `logger` from `utils/logger.js` elsewhere, and pass errors as `{ err }`, except errors from body-parser: they carry the raw request body (`err.body`), passwords included, so `errorHandler` logs only their status and type. No `console.*` in app code (only `seedProduct.js`, `makeAdmin.js` and the config error in `server.js`, which runs before the logger exists).
 - Prices are in INR.
 - Prettier owns the layout (4-space indentation, double quotes, semicolons); don't format by hand, run `npm run format`.
 - Without `server.js`, `req.app.get("io")` is unset; controllers skip the emit in that case, so `app.js` works on its own.

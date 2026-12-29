@@ -16,11 +16,14 @@ function toErrors(part, issues) {
     const errors = new Map();
 
     for (const issue of issues) {
-        // An empty path means the whole part is wrong, e.g. an array as body
+        // An empty path means the whole part is wrong: an array as body, or
+        // a rule of ours about all fields together ("custom"), which has its
+        // own message
         const field = issue.path.join(".") || part;
+        const ownMessage = issue.path.length > 0 || issue.code === "custom";
 
         if (!errors.has(field)) {
-            errors.set(field, issue.path.length ? issue.message : `${part} must be an object`);
+            errors.set(field, ownMessage ? issue.message : `${part} must be an object`);
         }
     }
 

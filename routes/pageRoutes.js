@@ -57,4 +57,12 @@ router.get("/reset-password", (req, res) => {
     });
 });
 
+// ADMIN: MANAGE PRODUCTS. Anyone can open it, so it contains no data; the API
+// checks the role on every change.
+router.get("/admin/products", (req, res) => {
+    res.render("admin/products", {
+        title: "Manage Products"
+    });
+});
+
 module.exports = router;

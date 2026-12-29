@@ -1,6 +1,7 @@
 // Login state for every page. Loaded by the header right after the nav,
 // before any page script.
 //  - Shows "Hi, <name>" + Logout when logged in, Login + Register when not
+//  - Shows admins the link to manage products
 //  - Asks users to confirm their email address until they have
 //  - window.Session: start, clear, isLoggedIn, emailConfirmed, loginsEnded,
 //    fetch, refresh, logOut, isLoggingOut, handleUnauthorized
@@ -46,6 +47,12 @@
 
         document.querySelectorAll("[data-auth='user']").forEach((element) => {
             element.hidden = user === null;
+        });
+
+        // Hides a link that would be useless to others; it protects nothing.
+        // The server reads the role from the database on every request.
+        document.querySelectorAll("[data-auth='admin']").forEach((element) => {
+            element.hidden = user?.role !== "admin";
         });
 
         // Logins from before this existed don't say, so it stays hidden

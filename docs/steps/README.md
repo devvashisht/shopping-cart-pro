@@ -41,3 +41,4 @@ The pages are written with the `step-explainer` skill in `.claude/skills/`.
 | 4 | 2 | Account lockout | [step-02-account-lockout.html](week-04/step-02-account-lockout.html) | `week-04/step-02-account-lockout` | `week-04-step-02` | #13 | [link](https://claude.ai/artifact/61xoK354tmDsSUyMq6PZaH) |
 | 4 | 3 | Email verification | [step-03-email-verification.html](week-04/step-03-email-verification.html) | `week-04/step-03-email-verification` | `week-04-step-03` | | [link](https://claude.ai/artifact/5YBjfVwmAAeT6pWzxRYYSU) |
 | 4 | 4 | Password reset | [step-04-password-reset.html](week-04/step-04-password-reset.html) | `week-04/step-04-password-reset` | `week-04-step-04` | | [link](https://claude.ai/artifact/47MfJFfEzYVVvTVugtaqgE) |
+| 4 | 5 | Admin product management | [step-05-admin-products.html](week-04/step-05-admin-products.html) | `week-04/step-05-admin-products` | `week-04-step-05` | | [link](https://claude.ai/artifact/LckXGXBELDUFnUkBZNBy9T) |

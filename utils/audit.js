@@ -6,9 +6,16 @@ const AuditEvent = require("../models/AuditEvent");
 
 // Never throws. Users must be able to log in and out even when the event
 // can't be saved, so that is reported in the server log instead.
-async function recordEvent(req, action, userId) {
+// `details` is for the fields that only some actions have: { product }.
+async function recordEvent(req, action, userId, details = {}) {
     try {
-        await AuditEvent.create({ action, user: userId, ip: req.ip, requestId: req.id });
+        await AuditEvent.create({
+            ...details,
+            action,
+            user: userId,
+            ip: req.ip,
+            requestId: req.id
+        });
     } catch (err) {
         req.log.error({ err, action, userId }, "Unable to save an audit event");
     }

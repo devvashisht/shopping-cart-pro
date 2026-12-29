@@ -10,6 +10,7 @@ A shopping cart web app built with Node.js and Express. Users register and log i
 - **Stock checks:** adding or increasing an item can't exceed the product's stock. Decreasing an item to 0 removes it.
 - **Persistent carts:** one cart per user is stored in MongoDB, so the cart survives logouts and server restarts.
 - **Real-time updates:** after any cart change, the server emits `cart:updated` to that user's private Socket.IO room. The cart page and the nav badge update without a reload.
+- **Product management:** admins add, edit and delete products on `/admin/products`. The API checks the role on every request.
 - **EJS frontend:** server-rendered pages with small browser scripts that call the JSON API.
 
 ## Tech stack
@@ -87,6 +88,17 @@ npm start       # plain node
 
 Open http://localhost:3000/products, register at `/register`, log in at `/login`, then add products to your cart. To see the real-time updates, open `/cart` in a second tab or browser window while you add products from the first.
 
+### 5. Make yourself an admin (optional)
+
+Register in the shop and confirm your address with the link in the email (in development, the newest file in `mail/`). Then:
+
+```bash
+node makeAdmin.js you@example.com            # admin
+node makeAdmin.js you@example.com --remove   # customer again
+```
+
+Log in again to see "Manage products" in the menu.
+
 ## Pages
 
 | Path | Page |
@@ -97,6 +109,7 @@ Open http://localhost:3000/products, register at `/register`, log in at `/login`
 | `/verify-email` | The link in the email after registering: a button that confirms the address |
 | `/forgot-password` | Asks for a link to choose a new password |
 | `/reset-password` | The link in that email: a form for the new password |
+| `/admin/products` | Admins add, edit and delete products |
 | `/` | Redirects to `/products` |
 
 Login sets two `httpOnly` cookies, which page scripts can't read. `access_token` is a JWT that lasts 15 minutes, and the browser sends it with every request. `refresh_token` goes only to `/api/auth`: when the access token has expired, the page swaps it for a new pair and repeats the request. Each refresh token works once, and the login ends 7 days after the password was typed. `localStorage` holds only the user's name and details, to choose what the nav shows. When logged in, the nav shows "Hi, <name>" and Logout; otherwise it shows Login and Register. If the login can't be renewed, the page forgets the user and redirects to `/login` with a "session has expired" message. Logout ends the session on the server, so copies of its tokens stop working at once, and deletes both cookies. "Logout all devices" does that for every login of the user.
@@ -107,7 +120,7 @@ After registering, the user gets an email with a link that confirms the address.
 
 "Forgot your password?" on the login page sends a link that works once, for 30 minutes, at most every 5 minutes. A new password ends all of the user's logins, lifts a lockout and confirms the address. The page gives the same answer for emails without an account.
 
-Registrations, confirmed addresses, logins, failed logins, lockouts, password resets, logouts and detected token theft are recorded in the `auditevents` collection, with the user, IP address, time and request ID, and deleted after 90 days. Passwords, tokens and typed email addresses are never saved there.
+Registrations, confirmed addresses, logins, failed logins, lockouts, password resets, logouts, detected token theft, changed admin roles and changed products are recorded in the `auditevents` collection, with the user, IP address, time and request ID, and deleted after 90 days. Passwords, tokens and typed email addresses are never saved there.
 
 ## API
 
@@ -132,9 +145,12 @@ Authorization: Bearer <token>
 | POST | `/api/auth/logout` | none | | Ends the session named by either cookie or by the `Authorization` header, and deletes both cookies. |
 | POST | `/api/auth/logout-all` | user | | Ends all of the user's sessions, on every device. |
 | GET | `/api/users/profile` | user | | The logged-in user |
-| GET | `/api/users/admin` | admin | | Example route restricted by role (403 for customers) |
+| GET | `/api/users/admin` | admin | | Tells the admin page whether the user is an admin (403 for customers) |
 | GET | `/api/products` | none | | All products, newest first |
 | GET | `/api/products/:id` | none | | One product. Returns 400 for an invalid ID and 404 if it doesn't exist. |
+| POST | `/api/products` | admin | `{ name, image, price, stock, description? }` | Adds a product and returns 201. `image` is a full `https://` address, `price` is above 0 with at most 2 decimals, and `stock` is a whole number. |
+| PATCH | `/api/products/:id` | admin | any of the same fields | Changes only the fields that are sent. |
+| DELETE | `/api/products/:id` | admin | | Deletes the product. Carts drop it the next time they load. |
 | GET | `/api/cart` | user | | The user's cart summary |
 | POST | `/api/cart/add` | user | `{ productId, quantity? }` | Add a product. `quantity` defaults to 1 and must be a positive integer. |
 | PATCH | `/api/cart/items/:productId` | user | `{ action: "increase" \| "decrease" }` | Change the quantity by 1. Decreasing to 0 removes the item. |
@@ -224,7 +240,7 @@ The tab that made the change also renders straight from the HTTP response, so it
 npm test
 ```
 
-These 469 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 880 MB for version 8.3 on Windows), and later runs take a few seconds.
+These 562 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 880 MB for version 8.3 on Windows), and later runs take a few seconds.
 
 | File | Covers |
 |------|--------|
@@ -241,6 +257,9 @@ These 469 tests run against an in-memory MongoDB (mongodb-memory-server), so the
 | `tests/csrf.test.js` | CSRF: changing requests from another site, subdomain or port are refused with 403; our own pages, allowlisted sites and non-browser clients work |
 | `tests/authMiddleware.test.js` | 401 for missing, malformed, expired, wrongly signed, `alg: none` and HS512 tokens, and for deleted users; 403 for a customer on the admin route; 401 on every cart route without a token |
 | `tests/products.test.js` | Product list (empty, newest first, public) and product detail (found, 404, invalid ID) |
+| `tests/adminProducts.test.js` | Admins add, edit and delete products: every rule for the input, customers refused, two edits at the same moment, carts that hold the product, the audit log |
+| `tests/access.test.js` | A list of all API routes and who may call each; a user can't reach another user's profile or cart |
+| `tests/makeAdmin.test.js` | The script that gives and takes the admin role; unconfirmed addresses are refused |
 | `tests/pages.test.js` | `/` redirect, `/api/health`, product list page contents and HTML escaping, the other pages render, nav markup, removed test pages return 404 |
 | `tests/health.test.js` | `/health/live` and `/health/ready`: 503 before the database connects and while shutting down, `Cache-Control: no-store`, `Connection: close` during shutdown, not rate limited |
 | `tests/shutdown.test.js` | Graceful shutdown with a real server: in-flight requests finish, new connections are refused, keep-alive doesn't delay the exit, Socket.IO clients are disconnected, background work finishes before the database closes, the timeout and a second signal exit 1 |
@@ -283,6 +302,8 @@ Options:
 
 `e2e/password-reset.js` (`npm run test:e2e:reset`) resets a password with the link from the saved email and checks that a second browser is logged out by itself. It has the same requirements.
 
+`e2e/admin-products.js` (`npm run test:e2e:admin`) makes its own user an admin with `makeAdmin.js`, then adds, edits and deletes a product while a second user has it in the cart. It takes the role away again at the end. It has the same requirements.
+
 On failure `cart-flow.js` saves `e2e/failure.png`. The test needs seeded products, and each run leaves its test user in the database.
 
 ## Project structure
@@ -293,6 +314,7 @@ shopping-cart/
 ├── app.js                  Express app (middleware, views, routes, error handlers); importable by tests
 ├── socket.js               Socket.IO setup: JWT handshake, per-user rooms
 ├── seedProduct.js          Replaces all products with 4 samples (destructive)
+├── makeAdmin.js            Makes a user an admin, or a customer again
 ├── config/db.js            Mongoose connection
 ├── models/                 User, Product, Cart (one per user), Session (one per login), AuditEvent, LoginAttempts, EmailToken
 ├── controllers/            auth, email, password reset, product and cart logic
@@ -322,7 +344,8 @@ shopping-cart/
 
 - **Stock is not reserved.** It is checked when adding or increasing, but never decremented. Two users can each add the last unit, and nothing is decremented at checkout because there is no checkout step.
 - **Pages aren't protected on the server.** The page routes don't check the login cookie. Only the API is protected. A logged-out visitor sees a "please login" message rather than a redirect.
-- **No way to create admins.** New users always get the `customer` role, and no route creates an admin. `/api/users/admin` only demonstrates role checks.
+- **Admins are made on the command line.** New users always get the `customer` role, and only `makeAdmin.js` changes it.
+- **Product images are addresses on other sites.** There is no upload.
 - **Reseeding clears carts.** Running `node seedProduct.js` changes product IDs, which empties existing carts.
 - **Images need the internet.** The sample product images come from `placehold.co`.
 

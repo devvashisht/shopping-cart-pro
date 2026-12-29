@@ -54,7 +54,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 - [x] Lockout after failed logins, per email (fixes #13)
 - [x] Email verification with one-time tokens
 - [x] Password reset with one-time tokens
-- [ ] Admin product CRUD with role checks; ownership checks
+- [x] Admin product CRUD with role checks; ownership checks
 - [x] Socket token expiry: re-check or disconnect when the token expires (fixes #5)
 - [ ] Rate-limit socket events, once the server listens to any
 - [ ] `npm audit`, Dependabot, secrets handling, HTTPS
