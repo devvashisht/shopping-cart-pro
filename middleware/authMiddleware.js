@@ -18,7 +18,7 @@ async function authenticateUser(req, res, next) {
         // Together, so the extra check adds next to no waiting time
         const [active, user] = await Promise.all([
             isSessionActive(sessionId, userId),
-            User.findById(userId).select("_id name email role")
+            User.findById(userId).select("_id name email role emailVerifiedAt")
         ]);
 
         if (!user) {

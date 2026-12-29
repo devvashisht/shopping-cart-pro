@@ -3,5 +3,7 @@ node_modules/
 .DS_Store
 npm-debug.log
 e2e/failure.png
+# Emails saved in development; they hold links that work
+mail/
 # Saved by the curl example in README.md; holds a login token
 cookies.txt

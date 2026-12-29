@@ -17,6 +17,9 @@ function isOrigin(value) {
     }
 }
 
+// "SMTP_URL=" in .env gives an empty string, which means the same as no line
+const optional = (rule) => z.preprocess((value) => value || undefined, rule.optional());
+
 const schema = z
     .object({
         NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -59,6 +62,30 @@ const schema = z
         // kills the process first: `docker stop` waits 10 s, Kubernetes 30 s.
         SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(8000),
 
+        // Where users reach the shop, for links in emails. The default depends
+        // on PORT (see parseEnv).
+        APP_URL: optional(
+            z
+                .string()
+                .refine(
+                    isOrigin,
+                    "must look like https://shop.example.com (no path, no trailing slash)"
+                )
+        ),
+
+        // The mail server, with its login: smtps://user:password@host. Without
+        // it, emails are saved as files in MAIL_DIR.
+        SMTP_URL: optional(z.string().regex(/^smtps?:\/\//, "must start with smtp:// or smtps://")),
+        MAIL_FROM: optional(
+            z
+                .string()
+                .regex(
+                    /^([^<>\r\n]+ <[^\s@<>]+@[^\s@<>]+>|[^\s@<>]+@[^\s@<>]+)$/,
+                    "must be an address, like My Shop <hello@shop.example.com>"
+                )
+        ),
+        MAIL_DIR: z.string().min(1).default("mail"),
+
         MONGO_URI: z
             .string({ error: "is required" })
             .regex(/^mongodb(\+srv)?:\/\//, "must start with mongodb:// or mongodb+srv://"),
@@ -83,6 +110,17 @@ const schema = z
                 path: ["JWT_SECRET"],
                 message: "must be at least 32 characters in production"
             });
+        }
+
+        // The defaults send links to localhost and emails to a folder
+        for (const name of ["APP_URL", "SMTP_URL", "MAIL_FROM"]) {
+            if (env.NODE_ENV === "production" && !env[name]) {
+                ctx.addIssue({
+                    code: "custom",
+                    path: [name],
+                    message: "is required in production"
+                });
+            }
         }
     });
 
@@ -113,6 +151,12 @@ function parseEnv(source) {
             authMax: env.RATE_LIMIT_AUTH_MAX
         }),
         shutdownTimeoutMs: env.SHUTDOWN_TIMEOUT_MS,
+        appUrl: env.APP_URL ?? `http://localhost:${env.PORT}`,
+        mail: Object.freeze({
+            smtpUrl: env.SMTP_URL,
+            from: env.MAIL_FROM ?? "My Shopping Store <shop@localhost>",
+            dir: env.MAIL_DIR
+        }),
         mongoUri: env.MONGO_URI,
         jwt: Object.freeze({
             secret: env.JWT_SECRET,

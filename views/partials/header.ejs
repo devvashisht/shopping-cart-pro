@@ -24,6 +24,7 @@
                     Cart
                     <span id="cart-count" class="cart-count" hidden></span>
                 </a>
+                <a href="/admin/products" data-auth="admin" hidden>Manage products</a>
                 <a href="/login" data-auth="guest">Login</a>
                 <a href="/register" data-auth="guest">Register</a>
                 <span class="nav-user" data-auth="user" hidden>
@@ -34,6 +35,12 @@
             </div>
         </nav>
     </header>
+
+    <div class="verify-notice" data-auth="unverified" hidden>
+        Please confirm your email address with the link in our email.
+        <button type="button" id="resend-verification">Send me a new link</button>
+        <span id="resend-message" role="status"></span>
+    </div>
 
     <!-- Runs before page scripts: clears an expired token, sets up the nav -->
     <script src="<%= asset('/js/session.js') %>"></script>

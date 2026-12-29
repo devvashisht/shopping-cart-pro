@@ -30,6 +30,17 @@ describe("authenticateUser (GET /api/users/profile)", () => {
         expect(res.body.user.password).toBeUndefined();
     });
 
+    test("says when the email address was confirmed", async () => {
+        const emailVerifiedAt = new Date("2026-12-25T10:00:00Z");
+        const { token } = await createUser({ emailVerifiedAt });
+
+        const res = await request(app)
+            .get("/api/users/profile")
+            .set("Authorization", `Bearer ${token}`);
+
+        expect(res.body.user.emailVerifiedAt).toBe(emailVerifiedAt.toISOString());
+    });
+
     test("returns 401 without an Authorization header", async () => {
         const res = await request(app).get("/api/users/profile");
 

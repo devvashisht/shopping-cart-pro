@@ -192,6 +192,36 @@ describe("graceful shutdown", () => {
         await stuck;
     });
 
+    // An email that is sent after its response, for example
+    test("waits for background work before closing the database", async () => {
+        const { app, server } = await startServer();
+        const f = fakes();
+        const backgroundWorkDone = async () => {
+            await new Promise((resolve) => setImmediate(resolve));
+            f.events.push("background work done");
+        };
+
+        createShutdown({ app, server, backgroundWorkDone, logger, timeoutMs: 5000, ...f })(
+            "SIGTERM"
+        );
+        await f.exitPromise;
+
+        expect(f.events).toEqual(["background work done", "database closed", "exit 0"]);
+    });
+
+    test("gives up after the timeout when background work is stuck", async () => {
+        const { app, server } = await startServer();
+        const f = fakes();
+        const backgroundWorkDone = () => new Promise(() => {});
+
+        createShutdown({ app, server, backgroundWorkDone, logger, timeoutMs: 200, ...f })(
+            "SIGTERM"
+        );
+
+        expect(await f.exitPromise).toBe(1);
+        expect(f.closeDatabase).not.toHaveBeenCalled();
+    });
+
     test("exits 1 if closing the database fails", async () => {
         const { app, server } = await startServer();
         const f = fakes();

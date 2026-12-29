@@ -58,6 +58,29 @@ nav [hidden] {
     display: none;
 }
 
+.verify-notice {
+    padding: 12px 40px;
+    background: #fff3cd;
+    color: #533f03;
+    text-align: center;
+}
+
+.verify-notice[hidden],
+.auth-card form[hidden] {
+    display: none;
+}
+
+.verify-notice button {
+    margin-left: 8px;
+    padding: 6px 12px;
+    border: 1px solid #533f03;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
 .container {
     padding: 40px;
     min-height: 70vh;
@@ -399,7 +422,8 @@ footer {
     margin-bottom: 8px;
 }
 
-.form-group input {
+.form-group input,
+.form-group textarea {
     width: 100%;
     padding: 12px;
     border: 1px solid #ccc;
@@ -407,7 +431,13 @@ footer {
     font-size: 15px;
 }
 
-.form-group input:focus {
+.form-group textarea {
+    font-family: inherit;
+    resize: vertical;
+}
+
+.form-group input:focus,
+.form-group textarea:focus {
     outline: none;
     border-color: #16803c;
 }
@@ -430,6 +460,56 @@ footer {
 .auth-card form button:disabled {
     opacity: 0.6;
     cursor: not-allowed;
+}
+
+/* MANAGE PRODUCTS */
+
+.admin-layout {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 25px;
+    margin-top: 25px;
+}
+
+.admin-layout[hidden] {
+    display: none;
+}
+
+.admin-layout .auth-card {
+    flex: 1 1 280px;
+}
+
+.admin-layout .cart-table-wrapper {
+    flex: 2 1 320px;
+    margin-top: 0;
+}
+
+.admin-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+}
+
+.secondary-btn,
+.auth-card form .secondary-btn {
+    padding: 7px 12px;
+    border: 1px solid #767676;
+    border-radius: 6px;
+    background: white;
+    color: #222;
+    font: inherit;
+    cursor: pointer;
+}
+
+.auth-card form .secondary-btn {
+    margin-top: 10px;
+}
+
+.secondary-btn:hover,
+.auth-card form .secondary-btn:hover {
+    background: #e8e8e8;
 }
 
 .auth-link {

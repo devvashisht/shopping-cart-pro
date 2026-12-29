@@ -9,7 +9,9 @@
 
         <p>Login to continue shopping.</p>
 
-        <form id="login-form">
+        <%# The script sends the form. method="post" is for when it didn't load:
+             the default puts the password in the page's address %>
+        <form id="login-form" method="post">
 
             <div class="form-group">
 
@@ -50,6 +52,10 @@
         </form>
 
         <div id="auth-message"></div>
+
+        <p class="auth-link">
+            <a href="/forgot-password">Forgot your password?</a>
+        </p>
 
         <p class="auth-link">
             Don't have an account?

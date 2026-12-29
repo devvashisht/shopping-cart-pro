@@ -140,19 +140,26 @@ describe("POST /api/auth/logout", () => {
 });
 
 describe("Secure (sent over HTTPS only)", () => {
-    const { NODE_ENV } = process.env;
+    const env = process.env;
 
     afterEach(() => {
-        process.env.NODE_ENV = NODE_ENV;
+        process.env = env;
     });
 
     test.each([
         ["production", true],
         ["development", false]
-    ])("in %s: %p", (env, secure) => {
+    ])("in %s: %p", (NODE_ENV, secure) => {
         const res = { cookie: jest.fn() };
 
-        process.env.NODE_ENV = env;
+        process.env = {
+            ...env,
+            NODE_ENV,
+            // Production doesn't start without these
+            APP_URL: "https://shop.example.com",
+            SMTP_URL: "smtps://smtp.example.com",
+            MAIL_FROM: "shop@example.com"
+        };
         jest.isolateModules(() => {
             require("../utils/authCookie").setAuthCookie(res, signToken("abc"));
         });

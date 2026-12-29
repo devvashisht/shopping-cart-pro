@@ -36,4 +36,33 @@ router.get("/register", (req, res) => {
     });
 });
 
+// The link in the email that asks to confirm the address
+router.get("/verify-email", (req, res) => {
+    res.render("verify-email", {
+        title: "Confirm Your Email"
+    });
+});
+
+// FORGOTTEN PASSWORD: asking for a link
+router.get("/forgot-password", (req, res) => {
+    res.render("forgot-password", {
+        title: "Forgot Your Password?"
+    });
+});
+
+// The link in the email that lets the user choose a new password
+router.get("/reset-password", (req, res) => {
+    res.render("reset-password", {
+        title: "Choose a New Password"
+    });
+});
+
+// ADMIN: MANAGE PRODUCTS. Anyone can open it, so it contains no data; the API
+// checks the role on every change.
+router.get("/admin/products", (req, res) => {
+    res.render("admin/products", {
+        title: "Manage Products"
+    });
+});
+
 module.exports = router;

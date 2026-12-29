@@ -1,8 +1,10 @@
 // Login state for every page. Loaded by the header right after the nav,
 // before any page script.
 //  - Shows "Hi, <name>" + Logout when logged in, Login + Register when not
-//  - window.Session: start, clear, isLoggedIn, fetch, refresh, logOut,
-//    isLoggingOut, handleUnauthorized
+//  - Shows admins the link to manage products
+//  - Asks users to confirm their email address until they have
+//  - window.Session: start, clear, isLoggedIn, emailConfirmed, loginsEnded,
+//    fetch, refresh, logOut, isLoggingOut, handleUnauthorized
 //
 // The login tokens are in httpOnly cookies that scripts can't read, so the
 // page can't check them. It remembers only who logged in (localStorage
@@ -13,7 +15,15 @@
 // and Session.fetch gets a new one and repeats the request.
 // Wrapped in a function so its variables don't clash with page scripts.
 (function () {
-    const AUTH_PAGES = ["/login", "/register"];
+    // Pages that work without a login. When a login turns out to be over, the
+    // user stays here: going to /login would lose the link from an email.
+    const GUEST_PAGES = [
+        "/login",
+        "/register",
+        "/verify-email",
+        "/forgot-password",
+        "/reset-password"
+    ];
 
     function readUser() {
         try {
@@ -39,6 +49,17 @@
             element.hidden = user === null;
         });
 
+        // Hides a link that would be useless to others; it protects nothing.
+        // The server reads the role from the database on every request.
+        document.querySelectorAll("[data-auth='admin']").forEach((element) => {
+            element.hidden = user?.role !== "admin";
+        });
+
+        // Logins from before this existed don't say, so it stays hidden
+        document.querySelectorAll("[data-auth='unverified']").forEach((element) => {
+            element.hidden = user?.emailVerified !== false;
+        });
+
         const userName = document.getElementById("nav-user-name");
 
         if (userName) {
@@ -52,9 +73,26 @@
         renderNav();
     }
 
+    // The link may belong to another user than the one logged in here
+    function emailConfirmed(userId) {
+        const user = readUser();
+
+        if (user?.id === userId) {
+            start({ ...user, emailVerified: true });
+        }
+    }
+
     function clear() {
         localStorage.removeItem("user");
         renderNav();
+    }
+
+    // A new password ended all logins of this user, who may be another one
+    // than the user logged in here
+    function loginsEnded(userId) {
+        if (readUser()?.id === userId) {
+            clear();
+        }
     }
 
     let refreshing = null;
@@ -122,7 +160,7 @@
     function handleUnauthorized() {
         clear();
 
-        if (!AUTH_PAGES.includes(window.location.pathname)) {
+        if (!GUEST_PAGES.includes(window.location.pathname)) {
             window.location.href = "/login?expired=1";
         }
     }
@@ -136,6 +174,8 @@
         start,
         clear,
         isLoggedIn,
+        emailConfirmed,
+        loginsEnded,
         fetch: fetchWithLogin,
         refresh,
         logOut,

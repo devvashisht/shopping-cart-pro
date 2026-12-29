@@ -6,15 +6,25 @@
 //    balancer stops sending new traffic, and responses say Connection: close.
 // 2. Disconnect Socket.IO clients and stop accepting new connections.
 // 3. Wait for the requests already in progress to finish.
-// 4. Close the database connection, then exit 0.
+// 4. Wait for work that goes on after its response, such as sending an email.
+// 5. Close the database connection, then exit 0.
 //
-// If step 3 takes longer than timeoutMs, cut the remaining connections and
+// If steps 3 and 4 take longer than timeoutMs, cut the remaining connections and
 // exit 1: a stuck request must not block a deploy forever. A second signal
 // (Ctrl+C twice) also exits 1 at once.
 //
 // Everything is passed in, so tests can use a real server with a fake exit.
 
-function createShutdown({ app, server, io, closeDatabase, logger, timeoutMs, exit }) {
+function createShutdown({
+    app,
+    server,
+    io,
+    backgroundWorkDone = async () => {},
+    closeDatabase,
+    logger,
+    timeoutMs,
+    exit
+}) {
     let started = false;
     let finished = false;
     let forceTimer;
@@ -65,6 +75,10 @@ function createShutdown({ app, server, io, closeDatabase, logger, timeoutMs, exi
             if (finished) return;
 
             logger.info("HTTP server closed");
+
+            // Only now: no request can start more of it
+            await backgroundWorkDone();
+            if (finished) return;
 
             await closeDatabase();
             logger.info("Database connection closed");

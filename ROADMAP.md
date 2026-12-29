@@ -30,7 +30,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 | 10 | `GET /api/products` returns everything, no pagination | `controllers/productController.js` | 3 |
 | 11 | ~~No graceful shutdown: deploys cut off requests and sockets~~ fixed in week 1 | `server.js` | 1 |
 | 12 | Rate-limit counters live in each process's memory: reset on restart, and N servers allow N× the attempts | `middleware/rateLimit.js` | 5 |
-| 13 | Auth limit is per IP only: many IPs (a botnet) can still guess one account's password | `middleware/rateLimit.js` | 2 |
+| 13 | ~~Auth limit is per IP only: many IPs (a botnet) can still guess one account's password~~ fixed in week 4 | `middleware/rateLimit.js` | 2 |
 
 ## Phase 1: Production basics on one server (weeks 1–2)
 
@@ -51,13 +51,15 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 - [x] Short-lived access token + rotating refresh token in an `httpOnly` `Secure` `SameSite` cookie (fixes #6)
 - [x] CSRF protection once cookies are used
 - [x] Server-side sessions in MongoDB, revocable at once; real logout (fixes #7)
-- [ ] Email verification, password reset with one-time tokens, lockout after failed logins (per account, fixes #13)
-- [ ] Admin product CRUD with role checks; ownership checks
+- [x] Lockout after failed logins, per email (fixes #13)
+- [x] Email verification with one-time tokens
+- [x] Password reset with one-time tokens
+- [x] Admin product CRUD with role checks; ownership checks
 - [x] Socket token expiry: re-check or disconnect when the token expires (fixes #5)
 - [ ] Rate-limit socket events, once the server listens to any
 - [ ] `npm audit`, Dependabot, secrets handling, HTTPS
 - [ ] Map the app against the OWASP Top 10
-- [ ] Audit log for sensitive actions
+- [x] Audit log for sensitive actions
 
 ## Phase 3: Correct business logic and data (weeks 5–8)
 
