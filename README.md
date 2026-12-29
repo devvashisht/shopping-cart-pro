@@ -87,4 +87,4 @@ There is also a [longer explanation with a diagram](docs/steps/week-04/step-04-p
 
 ---
 
-Previous: [A link by email confirms that the address is yours](https://github.com/devvashisht/shopping-cart-pro/tree/week-04/step-03-email-verification)
+Previous: [A link by email confirms that the address is yours](https://github.com/devvashisht/shopping-cart-pro/tree/week-04/step-03-email-verification) · Next: [Admins run the shop from a page, not the database](https://github.com/devvashisht/shopping-cart-pro/tree/week-04/step-05-admin-products)
