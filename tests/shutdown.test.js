@@ -94,10 +94,11 @@ describe("graceful shutdown", () => {
         const f = fakes();
         const shutdown = createShutdown({ app, server, logger, timeoutMs: 5000, ...f });
 
-        const response = get(port, "/slow", agent).then((res) => {
-            f.events.push("response");
-            return res;
-        });
+        // Recorded where the server sends it. The client reads it a moment
+        // later, on a busy computer even after the fake exit.
+        server.on("request", (req, res) => res.on("finish", () => f.events.push("response")));
+
+        const response = get(port, "/slow", agent);
         await arrived;
         shutdown("SIGTERM");
 

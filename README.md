@@ -13,6 +13,7 @@ Each step has its own branch, with a README that explains only that change.
 | 3 | [A link by email confirms that the address is yours](https://github.com/devvashisht/shopping-cart-pro/tree/week-04/step-03-email-verification) |  |
 | 4 | [A forgotten password no longer means a lost account](https://github.com/devvashisht/shopping-cart-pro/tree/week-04/step-04-password-reset) |  |
 | 5 | [Admins run the shop from a page, not the database](https://github.com/devvashisht/shopping-cart-pro/tree/week-04/step-05-admin-products) |  |
+| 6 | [One registration can no longer stop the shop](https://github.com/devvashisht/shopping-cart-pro/tree/week-04/step-06-security-review) |  |
 
 ## Benefits
 
@@ -21,5 +22,6 @@ Each step has its own branch, with a README that explains only that change.
 - **A link by email confirms that the address is yours:** A confirmed address really reaches the user, so later emails can rely on it.
 - **A forgotten password no longer means a lost account:** Users get back in without help, and a new password logs a thief out everywhere.
 - **Admins run the shop from a page, not the database:** Prices and stock change in seconds, without the database password.
+- **One registration can no longer stop the shop:** A single request can't block everyone, and production never accepts or sends secrets unencrypted.
 
 [See every line changed in week 4](https://github.com/devvashisht/shopping-cart-pro/compare/week-03...week-04) · [Detailed notes for the week](docs/weeks/week-04-accounts-and-admin.md)

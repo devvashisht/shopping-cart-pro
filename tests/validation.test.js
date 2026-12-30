@@ -165,6 +165,42 @@ describe("password length", () => {
     });
 });
 
+describe("length of the name and email", () => {
+    test("a name of 100 characters is allowed, 101 is refused", async () => {
+        expect((await register({ ...validUser, name: "a".repeat(100) })).status).toBe(201);
+
+        const res = await register({
+            ...validUser,
+            email: "b@example.com",
+            name: "a".repeat(101)
+        });
+
+        expect(res.status).toBe(400);
+        expect(res.body.message).toBe("Name is too long (100 characters at most)");
+    });
+
+    test("an email of 254 characters is allowed, 255 is refused", async () => {
+        const emailOf = (length) => "a".repeat(length - "@example.com".length) + "@example.com";
+
+        expect((await register({ ...validUser, email: emailOf(254) })).status).toBe(201);
+
+        const res = await register({ ...validUser, email: emailOf(255) });
+
+        expect(res.status).toBe(400);
+        expect(res.body.message).toBe("Email is too long (254 characters at most)");
+    });
+
+    // The email pattern tries every dot as the last one. For 90,000 dots that
+    // takes seconds, in which the server answers nobody (ReDoS).
+    test("a huge email is refused without checking its pattern", async () => {
+        const start = Date.now();
+        const res = await register({ ...validUser, email: `a@${".".repeat(90_000)}@` });
+
+        expect(res.status).toBe(400);
+        expect(Date.now() - start).toBeLessThan(1000);
+    });
+});
+
 test("a valid add to cart still works with the default quantity", async () => {
     const { token } = await createUser();
     const product = await createProduct();

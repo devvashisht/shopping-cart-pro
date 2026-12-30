@@ -158,7 +158,8 @@ describe("Secure (sent over HTTPS only)", () => {
             // Production doesn't start without these
             APP_URL: "https://shop.example.com",
             SMTP_URL: "smtps://smtp.example.com",
-            MAIL_FROM: "shop@example.com"
+            MAIL_FROM: "shop@example.com",
+            TRUST_PROXY: "1"
         };
         jest.isolateModules(() => {
             require("../utils/authCookie").setAuthCookie(res, signToken("abc"));

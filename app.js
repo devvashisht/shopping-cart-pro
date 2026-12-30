@@ -16,6 +16,7 @@ const requestLogger = require("./middleware/requestLogger");
 const errorHandler = require("./middleware/errorHandler");
 const { closeConnectionWhileShuttingDown } = require("./middleware/shutdown");
 const { securityHeaders, corsPolicy } = require("./middleware/security");
+const { requireHttps } = require("./middleware/https");
 const { refuseOtherSites } = require("./middleware/csrf");
 const { createApiLimiter, createAuthLimiter } = require("./middleware/rateLimit");
 const { revalidate, neverStore, staticFiles } = require("./middleware/caching");
@@ -59,6 +60,9 @@ app.get("/api/health", (req, res) => {
         message: "Shopping Cart API is running"
     });
 });
+
+// After the health checks: load balancers ask for those directly, without https
+app.use(requireHttps);
 
 // Before the rate limits, so another site's page can't use up a visitor's
 // login attempts. For every route, so a new one is protected by default.

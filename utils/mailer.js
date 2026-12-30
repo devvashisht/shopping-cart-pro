@@ -15,13 +15,17 @@ const SMTP_TIMEOUT_MS = 5000;
 
 // Both return sendMail({ to, subject, text }), which throws if it fails.
 // createMailer is exported so tests can use their own settings.
-function createMailer({ smtpUrl, from, dir }) {
-    return smtpUrl ? smtpMailer({ smtpUrl, from }) : folderMailer({ from, dir });
+function createMailer({ smtpUrl, from, dir, requireTls }) {
+    return smtpUrl ? smtpMailer({ smtpUrl, from, requireTls }) : folderMailer({ from, dir });
 }
 
-function smtpMailer({ smtpUrl, from }) {
+function smtpMailer({ smtpUrl, from, requireTls = false }) {
     const transport = nodemailer.createTransport({
         url: smtpUrl,
+        // An smtp:// connection starts unencrypted, and switches to TLS if the
+        // server offers it. Without this, no offer means that the login and
+        // the links in emails are sent readable. smtps:// always encrypts.
+        requireTLS: requireTls,
         connectionTimeout: SMTP_TIMEOUT_MS,
         greetingTimeout: SMTP_TIMEOUT_MS,
         socketTimeout: SMTP_TIMEOUT_MS

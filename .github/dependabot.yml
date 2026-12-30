@@ -1,0 +1,29 @@
+# Dependabot opens pull requests for newer package versions. GitHub reads this
+# file from the main branch only.
+#
+# Fixes for known vulnerabilities ("Dependabot security updates") are switched
+# on in the repository's settings on GitHub, and ignore the waiting time below.
+version: 2
+updates:
+    - package-ecosystem: npm
+      directory: /
+      schedule:
+          interval: weekly
+          day: monday
+          time: "09:00"
+          timezone: Asia/Kolkata
+
+      # Wait until a version has been out for a week. A hijacked package is
+      # usually noticed and removed within days.
+      cooldown:
+          default-days: 7
+
+      # Small updates arrive together in one pull request. A major version can
+      # break the app, so each gets its own.
+      groups:
+          small-updates:
+              update-types:
+                  - minor
+                  - patch
+
+      open-pull-requests-limit: 5
