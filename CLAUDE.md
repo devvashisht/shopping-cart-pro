@@ -71,10 +71,10 @@ Copy `.env.example` to `.env`. Never print or commit `.env` values.
 | `NODE_ENV` | no | `development` (`test`, `production`) |
 | `LOG_LEVEL` | no | `info`; `silent` when `NODE_ENV=test` |
 | `CORS_ORIGINS` | no | empty; comma-separated origins like `https://shop.example.com` |
-| `TRUST_PROXY` | no | `0`; number of proxies in front of the app (Express `trust proxy`) |
+| `TRUST_PROXY` | in production (1+) | `0`; number of proxies in front of the app (Express `trust proxy`) |
 | `RATE_LIMIT_API_MAX` | no | `300` requests per IP per 15 min on `/api` |
 | `RATE_LIMIT_AUTH_MAX` | no | `10` failed requests per IP per 15 min on `/api/auth` |
-| `APP_URL` | in production | `http://localhost:<PORT>`; origin for links in emails |
+| `APP_URL` | in production | `http://localhost:<PORT>`; origin for links in emails and the https redirect; `https://` in production |
 | `SMTP_URL` | in production | empty; `smtp://` or `smtps://` with login |
 | `MAIL_FROM` | in production | `My Shopping Store <shop@localhost>` |
 | `MAIL_DIR` | no | `mail` (in `.gitignore`); emails are saved here as text without `SMTP_URL` |
@@ -99,6 +99,7 @@ A reachable MongoDB is required; the server exits if the connection fails.
 - `utils/logger.js` - the pino logger (pretty in development, JSON otherwise, secrets redacted); `createLogger` for tests
 - `middleware/requestLogger.js` - pino-http, mounted first: request ID (`X-Request-Id`, reused if safe), one log line per request, `req.log`
 - `middleware/security.js` - `helmet` (strict CSP; HSTS and `upgrade-insecure-requests` only in production) and `cors` (only `CORS_ORIGINS`), mounted right after the request logger
+- `middleware/https.js` - `requireHttps`: in production, plain-http pages (GET, HEAD) get a 301 to `config.appUrl`, never to the request's host; `/api` and all changes get 403. Reads `req.secure`, so it needs `TRUST_PROXY`. Mounted after the health checks, which load balancers call over http. Sockets don't pass through it
 - `middleware/csrf.js` - `refuseOtherSites`: 403 for any request except GET, HEAD and OPTIONS whose `Origin` isn't this server (`req.host`) or in `CORS_ORIGINS`; no `Origin` means not a browser, and passes. Mounted for every route, before the rate limits, so refused requests don't use up a visitor's login attempts
 - `middleware/rateLimit.js` - `createApiLimiter` (all `/api` except `/api/health`) and `createAuthLimiter` (`/api/auth` except the routes that take a token, `NOT_GUESSABLE`; failed requests only); 429 with `{ success, message }`, `Retry-After` and `RateLimit` headers. Mounted before the body parsers. In-memory store
 - `middleware/caching.js` - `Cache-Control`: `revalidate` (`no-cache`, the default for pages and errors), `neverStore` (`no-store`, all `/api`), and `staticFiles` (`express.static`; one year `immutable` only when `?v=` matches the file's current hash, otherwise `no-cache`). `compression()` is mounted just before them in `app.js`
@@ -108,7 +109,7 @@ A reachable MongoDB is required; the server exits if the connection fails.
 - `makeAdmin.js` - `changeRole(email, role)` and the command line around it: the only code that changes a role
 - `utils/audit.js` - `recordEvent(req, action, userId, { product }?)`: the only code that writes `AuditEvent`. Never throws; a failed write is logged. A new action goes in `ACTIONS` in the model
 - `utils/loginAttempts.js` - `startAttempt(email)` (counts one attempt, returns `{ allowed, last, retryAfterSeconds }`), `clearAttempts(email)`: the only code that touches `LoginAttempts`. 10 attempts, then a 15-minute lock
-- `utils/mailer.js` - `sendMail({ to, subject, text })`: SMTP with `SMTP_URL`, otherwise a file in `MAIL_DIR`; throws if it fails. `createMailer` for tests
+- `utils/mailer.js` - `sendMail({ to, subject, text })`: SMTP with `SMTP_URL`, otherwise a file in `MAIL_DIR`; throws if it fails. In production `requireTLS` refuses a server without encryption. `createMailer` for tests
 - `utils/emailTokens.js` - `createEmailToken(userId, purpose, lifetimeMs)`, `takeEmailToken(token, purpose)` (returns the user ID once), `deleteEmailTokens(userId, purpose)`: the only code that touches `EmailToken`. A new purpose goes in the model's enum
 - `controllers/emailController.js` - `sendVerificationEmail(req, user)` (never throws), confirming and resending
 - `controllers/passwordController.js` - `forgotPassword`, `resetPassword`
@@ -195,6 +196,8 @@ Pages: `/products`, `/cart`, `/login`, `/register`, `/verify-email`, `/forgot-pa
 - Every `<form>` with a password or token still has `method="post"`, for when its script doesn't load: the default, GET, puts the fields in the page address and the server log.
 - A schema for a `PATCH` has no `.default()`: zod fills it in for a missing field, which overwrites what is saved. The admin form sends only changed fields, so an old form can't undo another admin's change.
 - Password rules (8 characters, 72 bytes) belong in `newPassword` (used by `registerBody` and `resetPasswordBody`) only. `loginBody` checks presence, so a rule change never locks out existing users.
+- A schema field with a `regex` first gets `.max(n, { error, abort: true })`. zod runs the later checks even after a failed one, unless it has `abort`; without it, one 90 KB email kept the pattern busy for 13 seconds, blocking every request (ReDoS).
+- `docs/security.md` maps the app to the OWASP Top 10, with the open points and the rules for secrets. Update it when a feature adds a kind of input, a role or an outside service.
 - Express 5 leaves `req.body` undefined when no body is sent (`validate` treats it as `{}`), and `req.query` is a read-only getter, which is why results go in `req.valid`.
 - Build dynamic DOM with `textContent` and `createElement`; use `<%= %>` in views.
 - The CSP allows scripts, styles, `fetch` and sockets from this server only (images also from any `https:` URL). No inline `<script>`, `<style>`, `style="…"` or `onclick=`: put code in `public/js/` and styles in `public/css/style.css`. A new external host must be added to `middleware/security.js`.

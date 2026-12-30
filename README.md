@@ -57,9 +57,12 @@ cp .env.example .env
 | `JWT_SECRET` | yes | | Long random string used to sign tokens |
 | `JWT_EXPIRES_IN` | no | `15m` | How long an access token works, such as `15m` or `1h`. Pages renew it by themselves for 7 days after login |
 | `PORT` | no | `3000` | HTTP port |
-| `APP_URL` | in production | `http://localhost:PORT` | Where users reach the shop, for links in emails, such as `https://shop.example.com` |
+| `APP_URL` | in production | `http://localhost:PORT` | Where users reach the shop, for links in emails, such as `https://shop.example.com`. Must be `https://` in production |
+| `TRUST_PROXY` | in production | `0` | Number of proxies in front of the app. Production needs at least 1, because the proxy handles https |
 | `SMTP_URL` | in production | | Mail server with its login, such as `smtps://user:password@smtp.example.com`. Without it, emails are saved as text files in `mail/` |
 | `MAIL_FROM` | in production | `My Shopping Store <shop@localhost>` | Sender of the emails |
+
+In production the connection to the mail server must be encrypted: use `smtps://`, or `smtp://` with a server that offers STARTTLS.
 
 One way to generate a secret:
 
@@ -67,7 +70,7 @@ One way to generate a secret:
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
-The server won't start without `MONGO_URI` and `JWT_SECRET`, and it exits if it can't connect to MongoDB. Never commit `.env`.
+The server won't start without `MONGO_URI` and `JWT_SECRET`, and it exits if it can't connect to MongoDB. Never commit `.env`; [docs/security.md](docs/security.md) has the rules for secrets and what to do if one leaks.
 
 ### 3. Seed sample products
 
@@ -135,7 +138,7 @@ Authorization: Bearer <token>
 | GET | `/health/live` | none | | Liveness: 200 `{ "success": true, "message": "Alive" }` whenever the process answers. Doesn't check the database. |
 | GET | `/health/ready` | none | | Readiness: 200 with `data: { database: "connected" }`, or 503 when the database isn't connected or the server is shutting down |
 | GET | `/api/health` | none | | The original check, kept for existing callers: `{ "success": true, "message": "Shopping Cart API is running" }` |
-| POST | `/api/auth/register` | none | `{ name, email, password }` | Create a `customer` account. The password must be at least 8 characters and at most 72 bytes (bcrypt's limit). Returns 201 and sends an email with a link to confirm the address, or 409 if the email is taken. |
+| POST | `/api/auth/register` | none | `{ name, email, password }` | Create a `customer` account. The name can have 100 characters and the email 254. The password must be at least 8 characters and at most 72 bytes (bcrypt's limit). Returns 201 and sends an email with a link to confirm the address, or 409 if the email is taken. |
 | POST | `/api/auth/verify-email` | none | `{ token }` | Confirms the address. Returns 400 if the link is invalid, expired or already used. |
 | POST | `/api/auth/verify-email/resend` | user | | Sends a new link. Returns 429 if one was sent in the last 5 minutes, or 503 if it can't be sent. |
 | POST | `/api/auth/forgot-password` | none | `{ email }` | Sends a link to choose a new password, if the email has an account. Always returns 200 with the same message. |
@@ -178,7 +181,7 @@ Error status codes:
 
 - **400:** invalid input, an invalid ID, malformed JSON, or not enough stock
 - **401:** missing, invalid or expired token, or its session has ended
-- **403:** wrong role, or a `POST`, `PATCH` or `DELETE` sent by another website's page (CSRF protection: the `Origin` header must be this server or listed in `CORS_ORIGINS`)
+- **403:** wrong role, plain http in production, or a `POST`, `PATCH` or `DELETE` sent by another website's page (CSRF protection: the `Origin` header must be this server or listed in `CORS_ORIGINS`)
 - **404:** product or cart item not found
 - **413:** request body over 100 KB
 - **500:** unexpected server error
@@ -232,6 +235,12 @@ curl -s -X POST http://localhost:3000/api/cart/add \
 
 The tab that made the change also renders straight from the HTTP response, so it updates even if its socket is disconnected.
 
+## HTTPS in production
+
+The app speaks http only. In production it needs a proxy in front (Nginx or the hosting platform) that handles https and sets the `X-Forwarded-Proto` header. A page opened with `http://` redirects to `APP_URL`. The API and every change answer 403 over http, because their passwords and tokens have already travelled unencrypted. Only the health checks work without https.
+
+[docs/security.md](docs/security.md) checks the app against the OWASP Top 10 and lists what is still open.
+
 ## Testing
 
 ### API tests (Jest + Supertest)
@@ -240,7 +249,7 @@ The tab that made the change also renders straight from the HTTP response, so it
 npm test
 ```
 
-These 562 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 880 MB for version 8.3 on Windows), and later runs take a few seconds.
+These 583 tests run against an in-memory MongoDB (mongodb-memory-server), so they don't need `.env`, a running server or your real database. The first run downloads a MongoDB binary (about 880 MB for version 8.3 on Windows), and later runs take a few seconds.
 
 | File | Covers |
 |------|--------|
@@ -253,7 +262,8 @@ These 562 tests run against an in-memory MongoDB (mongodb-memory-server), so the
 | `tests/emailVerification.test.js` | Confirming an address: the email and its link, once only, 24 hours, a new link at most every 5 minutes, what happens when no email can be sent |
 | `tests/passwordReset.test.js` | A forgotten password: the same answer for every email, a link that works once for 30 minutes, all logins and live connections ended, a login under way refused, a lockout lifted |
 | `tests/background.test.js` | Work that goes on after the response: waiting for it, and logging its errors |
-| `tests/mailer.test.js` | Sending through a small real SMTP server, or saving as a file; an address can't add a recipient or choose a path |
+| `tests/mailer.test.js` | Sending through a small real SMTP server, or saving as a file; an address can't add a recipient or choose a path; nothing is sent unencrypted when encryption is required |
+| `tests/https.test.js` | Production over http: pages redirect to https at our own address, the API and all changes are refused, health checks work |
 | `tests/csrf.test.js` | CSRF: changing requests from another site, subdomain or port are refused with 403; our own pages, allowlisted sites and non-browser clients work |
 | `tests/authMiddleware.test.js` | 401 for missing, malformed, expired, wrongly signed, `alg: none` and HS512 tokens, and for deleted users; 403 for a customer on the admin route; 401 on every cart route without a token |
 | `tests/products.test.js` | Product list (empty, newest first, public) and product detail (found, 404, invalid ID) |
@@ -264,7 +274,7 @@ These 562 tests run against an in-memory MongoDB (mongodb-memory-server), so the
 | `tests/health.test.js` | `/health/live` and `/health/ready`: 503 before the database connects and while shutting down, `Cache-Control: no-store`, `Connection: close` during shutdown, not rate limited |
 | `tests/shutdown.test.js` | Graceful shutdown with a real server: in-flight requests finish, new connections are refused, keep-alive doesn't delay the exit, Socket.IO clients are disconnected, background work finishes before the database closes, the timeout and a second signal exit 1 |
 | `tests/nosqlInjection.test.js` | NoSQL operator injection: `$ne`, `$gt` and `$regex` objects in every body field and form body, and `$ne` as a route ID, all refused with 400; what `mongoose.sanitizeFilter` does to an operator |
-| `tests/validation.test.js` | Schema validation: the 400 shape with every bad field listed, unknown fields dropped, 401 before 400, the `validate` middleware, and the 72-byte password limit |
+| `tests/validation.test.js` | Schema validation: the 400 shape with every bad field listed, unknown fields dropped, 401 before 400, the `validate` middleware, the 72-byte password limit, and the longest name and email |
 | `tests/errorHandler.test.js` | Malformed JSON (400), a body that is too large (413), a badly encoded URL (400), an unsupported charset (415); request bodies never logged; real errors still 500 |
 | `tests/caching.test.js` | Compression (brotli, gzip, none for tiny responses), versioned asset URLs cached for a year, `no-cache` for pages and wrong versions, `no-store` for the API, 304 for unchanged files |
 | `tests/socket.test.js` | Live updates with a real server and real Socket.IO clients: every tab of a user gets every change (WebSocket and polling), other users never do, a new tab gets the current cart, bad tokens are refused, and a connection closes when its login ends or its token expires |
@@ -319,7 +329,7 @@ shopping-cart/
 ├── models/                 User, Product, Cart (one per user), Session (one per login), AuditEvent, LoginAttempts, EmailToken
 ├── controllers/            auth, email, password reset, product and cart logic
 ├── routes/                 API routes and EJS page routes
-├── middleware/             Auth, validation, rate limits, security headers, CSRF check, caching, logging, error handler
+├── middleware/             Auth, validation, rate limits, security headers, https, CSRF check, caching, logging, error handler
 ├── schemas/                zod schemas for request bodies and URL parameters
 ├── utils/cartSummary.js    Builds the cart summary used by the API and sockets
 ├── utils/sessions.js       Creates, renews and ends login sessions
