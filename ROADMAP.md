@@ -31,6 +31,8 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 | 11 | ~~No graceful shutdown: deploys cut off requests and sockets~~ fixed in week 1 | `server.js` | 1 |
 | 12 | Rate-limit counters live in each process's memory: reset on restart, and N servers allow N× the attempts | `middleware/rateLimit.js` | 5 |
 | 13 | ~~Auth limit is per IP only: many IPs (a botnet) can still guess one account's password~~ fixed in week 4 | `middleware/rateLimit.js` | 2 |
+| 14 | Successful registrations have no limit of their own, and each sends an email: the shop could be used to write to hundreds of strangers | `middleware/rateLimit.js` | 2 |
+| 15 | The answer to a tab's own click can arrive after a newer live update and overwrite it: the cart page then shows an old quantity until it is reloaded | `public/js/cart.js` | 6 |
 
 ## Phase 1: Production basics on one server (weeks 1–2)
 
@@ -57,8 +59,9 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 - [x] Admin product CRUD with role checks; ownership checks
 - [x] Socket token expiry: re-check or disconnect when the token expires (fixes #5)
 - [ ] Rate-limit socket events, once the server listens to any
-- [ ] `npm audit`, Dependabot, secrets handling, HTTPS
-- [ ] Map the app against the OWASP Top 10
+- [x] `npm audit`, Dependabot, secrets handling, HTTPS (certificates come with deployment in phase 7)
+- [x] Map the app against the OWASP Top 10 (`docs/security.md`)
+- [ ] A limit for successful registrations, before going live (#14)
 - [x] Audit log for sensitive actions
 
 ## Phase 3: Correct business logic and data (weeks 5–8)
@@ -93,7 +96,7 @@ Each week adds one topic. Tick items off here as they are done, and record what 
 
 ## Phase 6: Live updates in depth (weeks 9–11, alongside phase 5)
 
-- [ ] Reconnect and resync, sequence numbers, missed-event replay
+- [ ] Reconnect and resync, sequence numbers (fixes #15), missed-event replay
 - [ ] Acknowledgements, delivery guarantees
 - [ ] Presence ("3 people viewing this") with Redis sets + TTL
 - [ ] Live stock broadcast with throttling and batching

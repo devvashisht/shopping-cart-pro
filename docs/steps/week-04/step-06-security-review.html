@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Week 4 Step 6: Security review</title>
+<meta name="claude:search" content="An illustrated explainer of a security review of a Node.js Express shop against the OWASP Top 10: a regular expression that let one request stop the server (ReDoS), redirecting to HTTPS in production, encrypted email, Dependabot and rules for secrets.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical explainer for someone learning, calm and exact
+   IDEA a survey map: the parts of the system as places, requests as routes between them
+   PICTURE one diagram of the mechanism, before against after
+   COLOUR land white-green ground, sea blue bands, contour brown for before, magenta for after
+   TYPE Overpass 800 + Overpass, Overpass Mono for code
+   LAYOUT title, finding and diagram first; then bands of text beside code, stacked under 760px */
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--ink:light-dark(#13242e,#e4edef);--sea:light-dark(#bfe3ee,#123642);--soft:light-dark(#4a5d66,#9fb3ba);--line:light-dark(#d3dcd6,#24404b);--brown:light-dark(#a8551b,#e0874a);--mag:light-dark(#d6127e,#ff5aac);--code:light-dark(#f1f4ea,#0a161c);--panel:light-dark(#ffffff,#112630)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Overpass,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+.sea{background:var(--sea)}
+h1{font-weight:800;font-size:clamp(32px,4.6vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance;max-width:20ch}
+h2{font-weight:800;font-size:clamp(24px,2.6vw,30px);line-height:1.15;letter-spacing:-.01em;margin:0 0 12px;text-wrap:balance}
+h3{font-size:18px;margin:22px 0 6px}
+p{margin:0 0 12px;max-width:68ch}
+.lede{font-size:clamp(17px,1.6vw,19px);max-width:62ch}
+.nav{display:flex;gap:6px 18px;flex-wrap:wrap;margin-top:18px;font-size:15px}
+.nav a{color:var(--ink);text-decoration-color:var(--mag);text-underline-offset:3px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:22px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px 16px 10px}
+.card h3{margin:0 0 2px}
+.card .sub{color:var(--soft);font-size:15px;margin-bottom:6px}
+figure{margin:0}
+figcaption{color:var(--soft);font-size:15px;margin-top:6px}
+svg.dia{width:100%;height:auto;display:block;font-family:Overpass,sans-serif}
+.bad{color:var(--brown)}
+.good{color:var(--mag)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+pre{background:var(--code);border:1px solid var(--line);border-radius:6px;padding:12px 14px;font:14px/1.5 "Overpass Mono",ui-monospace,monospace;overflow-x:auto;margin:8px 0 12px}
+code{font-family:"Overpass Mono",ui-monospace,monospace;font-size:.9em;overflow-wrap:anywhere}
+pre code{font-size:inherit;overflow-wrap:normal}
+.k{color:var(--mag)}
+.c{color:var(--soft)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;border-bottom:2px solid var(--ink)}
+td.x{color:var(--brown)}
+td.v{color:var(--mag)}
+ol.steps{padding-left:22px;margin:6px 0 12px;max-width:68ch}
+ol.steps li{margin-bottom:6px}
+.note{border-left:3px solid var(--mag);padding:2px 0 2px 14px;margin:14px 0;max-width:68ch}
+.copy{font:600 14px Overpass,sans-serif;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:8px 12px;min-height:40px;cursor:pointer}
+.copy:focus-visible,.nav a:focus-visible{outline:2px solid var(--mag);outline-offset:2px}
+.foot{color:var(--soft);font-size:15px}
+@media(max-width:760px){.pair,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);text-align:left;color:var(--soft)}}
+@media(max-width:600px){svg.dia{min-width:680px}.stack td{display:flow-root;padding-left:7em;text-align:left}.stack td::before{float:left;width:6.5em;margin-left:-7em}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+<div class="wrap">
+<h1>One registration can no longer stop the shop</h1>
+<p class="lede">A review of the whole app against the OWASP Top 10, the best-known list of web risks, found that <b>one 90 KB request, without a login, stopped the server for 13.3 seconds</b>. That is fixed, along with three ways in which production could send secrets unencrypted. New tests failed on the old code and pass now.</p>
+<figure class="card">
+<div class="scroll">
+<svg class="dia" viewBox="0 0 900 400" role="img" aria-label="An attacker registers with an email of 90 thousand dots. Before, the pattern check ran for 13.3 seconds and other visitors waited that long. Now the length is checked first, the request is refused in 39 milliseconds, and another visitor waited 16 milliseconds.">
+<defs><marker id="b1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="context-stroke"/></marker></defs>
+<text x="20" y="28" font-size="17" font-weight="800" fill="currentColor">Someone registers with the email a@.........@ (90,000 dots)</text>
+<text x="20" y="72" font-size="14" font-weight="800" fill="var(--brown)">Before: the pattern is checked, whatever the length</text>
+<rect x="20" y="86" width="190" height="60" rx="6" fill="var(--sea)" stroke="var(--line)" stroke-width="2"/>
+<text x="34" y="111" font-size="14" font-weight="800" fill="currentColor">Request arrives</text><text x="34" y="133" font-size="13" fill="currentColor">no login needed</text>
+<line x1="214" y1="116" x2="256" y2="116" stroke="var(--brown)" stroke-width="2" marker-end="url(#b1)"/>
+<rect x="260" y="86" width="620" height="60" rx="6" fill="var(--panel)" stroke="var(--brown)" stroke-width="3"/>
+<text x="274" y="111" font-size="14" font-weight="800" fill="var(--brown)">Pattern check: 13.3 seconds</text><text x="274" y="133" font-size="13" fill="currentColor">tries every dot as the last one, and reads on to the end each time</text>
+<rect x="260" y="160" width="620" height="44" rx="6" fill="var(--panel)" stroke="var(--brown)" stroke-width="2" stroke-dasharray="6 5"/>
+<text x="274" y="187" font-size="13" fill="currentColor">every other visitor waits: Node runs all requests on one thread</text>
+<text x="20" y="256" font-size="14" font-weight="800" fill="var(--mag)">Now: the length is checked first, and that ends it</text>
+<rect x="20" y="270" width="190" height="60" rx="6" fill="var(--sea)" stroke="var(--line)" stroke-width="2"/>
+<text x="34" y="295" font-size="14" font-weight="800" fill="currentColor">Request arrives</text><text x="34" y="317" font-size="13" fill="currentColor">the same one</text>
+<line x1="214" y1="300" x2="256" y2="300" stroke="var(--mag)" stroke-width="2" marker-end="url(#b1)"/>
+<rect x="260" y="270" width="290" height="60" rx="6" fill="var(--panel)" stroke="var(--mag)" stroke-width="3"/>
+<text x="274" y="295" font-size="14" font-weight="800" fill="var(--mag)">Over 254 characters?</text><text x="274" y="317" font-size="13" fill="currentColor">yes: the pattern never runs</text>
+<line x1="554" y1="300" x2="596" y2="300" stroke="var(--mag)" stroke-width="2" marker-end="url(#b1)"/>
+<rect x="600" y="270" width="280" height="60" rx="6" fill="var(--panel)" stroke="var(--mag)" stroke-width="3"/>
+<text x="614" y="295" font-size="14" font-weight="800" fill="var(--mag)">Refused after 39 ms</text><text x="614" y="317" font-size="13" fill="currentColor">another visitor waited 16 ms</text>
+</svg>
+</div>
+<figcaption>Attacks like this are called ReDoS: denial of service through a regular expression. Measured once each, on one laptop.</figcaption>
+</figure>
+<nav class="nav" aria-label="Sections"><a href="#expected">Expected and delivered</a><a href="#before">What was wrong</a><a href="#changed">What changed</a><a href="#how">How it works</a><a href="#why">Why it's useful</a><a href="#proof">Proof</a><a href="#run">Run it</a><a href="#lessons">Lessons</a></nav>
+</div>
+</header>
+
+<section class="band sea" id="expected">
+<div class="wrap">
+<h2>Expected and delivered</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Plan said</th><th>Delivered</th><th>Difference</th></tr></thead>
+<tbody>
+<tr><td>Go through the OWASP Top 10 and write down how the app handles each risk</td><td><code>docs/security.md</code>, for the 2025 list, with what is still open</td><td>Added: the four problems found on the way are fixed</td></tr>
+<tr><td>Dependabot reports vulnerable packages</td><td>A file that asks for weekly update pull requests</td><td>The reports themselves are a setting on GitHub, which you have to switch on</td></tr>
+<tr><td>Rules for handling secrets</td><td>Rules, and how to replace each secret if it leaks</td><td>Added: a search of the Git history, which found no real secret</td></tr>
+<tr><td>A redirect from HTTP to HTTPS in production</td><td>Pages redirect</td><td>Changed: the API and all changes are refused instead of redirected</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band" id="before">
+<div class="wrap two">
+<div>
+<h2>What was wrong</h2>
+<ul>
+<li><b class="bad">A slow pattern.</b> The check for emails looked harmless. When the text gets twice as long, it takes about four times as long, and a request may hold 100 KB.</li>
+<li><b class="bad">Email encrypted only if offered.</b> An <code>smtp://</code> connection starts readable, and switches to encryption if the mail server offers it. Without the offer, the app sent its mail login and the password reset links anyway. Someone on the way can remove the offer.</li>
+<li><b class="bad">Unsafe settings accepted.</b> Production started with an <code>http://</code> address for the links in emails.</li>
+<li><b class="bad">Plain http answered.</b> In production, a password sent without encryption was simply accepted.</li>
+</ul>
+</div>
+<div>
+<pre><code><span class="c">// before, in schemas/authSchemas.js: no limit</span>
+email: email.<span class="bad">regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/</span>,
+  "Please enter a valid email"),
+
+<span class="c">// before, in utils/mailer.js: nothing says</span>
+<span class="c">// that encryption is a must</span>
+nodemailer.createTransport({
+  <span class="bad">url: smtpUrl</span>,
+  connectionTimeout: SMTP_TIMEOUT_MS,
+  ...
+});</code></pre>
+</div>
+</div>
+</section>
+
+<section class="band sea" id="changed">
+<div class="wrap">
+<h2>What changed</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>File</th><th>What it does now</th></tr></thead>
+<tbody>
+<tr><td><code>schemas/authSchemas.js</code></td><td>An email has at most 254 characters, a name 100</td></tr>
+<tr><td><code>middleware/https.js</code></td><td>New: redirects pages to https in production, and refuses everything else over http</td></tr>
+<tr><td><code>app.js</code></td><td>Uses it, after the health checks</td></tr>
+<tr><td><code>config/env.js</code></td><td>Production needs an <code>https://</code> address and a proxy, or it doesn't start</td></tr>
+<tr><td><code>utils/mailer.js</code></td><td>In production, no encryption means no email</td></tr>
+<tr><td><code>.github/dependabot.yml</code></td><td>New: weekly update pull requests, for versions at least 7 days old</td></tr>
+<tr><td><code>docs/security.md</code></td><td>New: the review, the open points and the rules for secrets</td></tr>
+<tr><td><code>tests/https.test.js</code>, and 7 cases in three other files</td><td>New tests for all of this</td></tr>
+<tr><td><code>tests/shutdown.test.js</code></td><td>No longer depends on how busy the computer is</td></tr>
+</tbody>
+</table>
+</div>
+<pre><code><span class="c">// schemas/authSchemas.js: a failed length check ends the checking</span>
+email: email
+  .max(MAX_EMAIL, { error: `Email is too long (${MAX_EMAIL} characters at most)`, <span class="k">abort: true</span> })
+  .regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Please enter a valid email"),
+
+<span class="c">// middleware/https.js, shortened</span>
+if (!config.isProduction || <span class="k">req.secure</span>) return next();
+if (!isPage) return res.status(403).json({ success: false, message: "Please use https" });
+res.redirect(301, <span class="k">config.appUrl</span> + path);</code></pre>
+</div>
+</section>
+
+<section class="band" id="how">
+<div class="wrap two">
+<div>
+<h2>How it works</h2>
+<ol class="steps">
+<li>The app speaks only http. In production, a <b>proxy</b> stands in front of it: a server such as Nginx that takes the visitors' https connections and passes the requests on.</li>
+<li>The proxy adds a header, <code>X-Forwarded-Proto</code>, that says how the visitor connected.</li>
+<li>Express believes that header only if <code>TRUST_PROXY</code> is set, and then puts the answer in <code>req.secure</code>.</li>
+<li>A page opened with http is sent to the same page on <code>APP_URL</code>.</li>
+<li>Over https, the answer carries the HSTS header. The browser then uses https by itself for a year.</li>
+</ol>
+</div>
+<div>
+<h3>Why it is done this way</h3>
+<ul>
+<li><b>Refuse, don't redirect, a password over http.</b> It has already travelled readable. A redirect would make it work, and nobody would notice the mistake.</li>
+<li><b>The address comes from the settings.</b> The <code>Host</code> header comes from the visitor. A redirect built from it could lead to an attacker's site.</li>
+<li><b>Health checks stay on http.</b> Load balancers ask the app directly, behind the proxy.</li>
+<li><b>No proxy, no start.</b> Without one, every request looks like http, and visitors would be redirected forever.</li>
+<li><b>Updates wait 7 days.</b> A hijacked package is usually noticed within days. Fixes for known vulnerabilities don't wait.</li>
+</ul>
+</div>
+</div>
+</section>
+
+<section class="band sea" id="why">
+<div class="wrap two">
+<div>
+<h2>Why it's useful</h2>
+<ul>
+<li>Nobody can stop the shop with a single request to the registration form.</li>
+<li>Passwords, login cookies and reset links are never accepted or sent readable in production.</li>
+<li>A dangerous setting shows up when the server starts, not after something leaked.</li>
+<li>The open points are written down in one place, each with the phase that will solve it.</li>
+</ul>
+</div>
+<div>
+<h3>Costs and what's not solved</h3>
+<ul>
+<li><b>Successful registrations have no limit of their own (#14).</b> Each sends an email, so the shop could be used to write to hundreds of strangers. This must be solved before it goes live.</li>
+<li>No real proxy or certificate was used, only the header that a proxy sends. Both come in phases 5 and 7.</li>
+<li>Live connections aren't checked for https. Browsers don't send the login cookie without it, but another program could send its token.</li>
+<li>Production can't run without a proxy any more, also not for a quick try.</li>
+<li>Dependabot alerts and secret scanning must be switched on in GitHub's settings.</li>
+</ul>
+</div>
+</div>
+</section>
+
+<section class="band" id="proof">
+<div class="wrap">
+<h2>Proof</h2>
+<p><b>17 new or changed tests failed</b> on the old code. All 583 pass now, with lint and the format check. Then ten safeguards were removed one at a time. The tests noticed nine, and a test was added for the tenth: a form sent to a page over http.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Checked</th><th>Before</th><th>Now</th></tr></thead>
+<tbody>
+<tr><td>Registering with 90,000 dots</td><td class="x">13.3 s</td><td class="v">400 after 39 ms</td></tr>
+<tr><td>Mail server without encryption, in production</td><td class="x">Login and email sent readable</td><td class="v">Nothing sent</td></tr>
+<tr><td>A page over http</td><td class="x">Shown</td><td class="v">301 to https</td></tr>
+<tr><td>Login over http</td><td class="x">Handled as usual</td><td class="v">403</td></tr>
+<tr><td>A forged <code>Host</code> header</td><td>No redirect existed</td><td class="v">Still leads to our address</td></tr>
+<tr><td>Production with an <code>http://</code> address and no proxy</td><td class="x">Starts</td><td class="v">Exits, and names both problems</td></tr>
+</tbody>
+</table>
+</div>
+<p>The seven browser tests ran against a throwaway database. Six passed. <code>cart-concurrency</code> failed once while another browser test ran beside it, and then passed 6 of 6 alone. The cause is an older bug: a slow answer can overwrite a newer live update, and the cart page shows an old quantity until it is reloaded. The saved cart is right. It is now #15 in the roadmap.</p>
+</div>
+</section>
+
+<section class="band sea" id="run">
+<div class="wrap two">
+<div>
+<h2>Run it yourself</h2>
+<pre><code>npx jest tests/https.test.js --verbose
+npx jest tests/validation.test.js -t "huge email"
+
+npm audit --omit=dev
+npm audit signatures</code></pre>
+<p>To see the slow pattern again, delete <code>abort: true</code> in <code>schemas/authSchemas.js</code> and run the second command: it fails after some seconds. Put it back afterwards.</p>
+<p>Then read <code>docs/security.md</code>, and switch on the GitHub settings at its end.</p>
+</div>
+<div id="lessons">
+<h2>Lessons and mistakes</h2>
+<ul>
+<li><b>Only measuring showed it.</b> In the code, the pattern looked fine. A review needs experiments.</li>
+<li><b>"Checked first" isn't "stops there".</b> zod reports every broken rule, so it runs the slow pattern even after the length check failed, unless that check has <code>abort: true</code>.</li>
+<li><b>"Encrypted if possible" isn't encrypted.</b> Whoever sits in between can make it impossible, so the sender has to insist.</li>
+<li><b>All tests used the same kind of address.</b> Every "refused over http" test called the API, so none noticed when forms sent to a page got through.</li>
+<li><b>A test can depend on luck.</b> One shutdown test failed before anything was changed. It noted when the client had read the answer, not when the server had sent it.</li>
+</ul>
+</div>
+</div>
+<p class="foot wrap">Week 4, step 6: Security review. Branch <code>week-04/step-06-security-review</code>, tag <code>week-04-step-06</code>, 30 December 2026.</p>
+</section>
+
+</body>
+</html>

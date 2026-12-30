@@ -96,6 +96,17 @@ describe("with SMTP_URL", () => {
         expect(received).not.toContain("RCPT TO:<victim@example.com>");
     });
 
+    // This server offers no encryption. Someone between us and a real one can
+    // make it look the same, by removing its offer.
+    test("with requireTls, sends neither login nor email unencrypted", async () => {
+        const smtpUrl = `smtp://user:secret@127.0.0.1:${server.address().port}`;
+        const send = createMailer({ smtpUrl, from: FROM, requireTls: true });
+
+        await expect(send(MESSAGE)).rejects.toThrow();
+        expect(received).toContain("EHLO");
+        expect(received).not.toMatch(/AUTH|MAIL FROM/);
+    });
+
     test("fails when the server can't be reached", async () => {
         const send = createMailer({ smtpUrl: "smtp://127.0.0.1:1", from: FROM });
 

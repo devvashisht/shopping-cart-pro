@@ -5,6 +5,11 @@ const { text } = require("./common");
 // bcrypt reads only the first 72 bytes of a password and ignores the rest
 const BCRYPT_MAX_BYTES = 72;
 
+const MAX_NAME = 100;
+
+// No mail server accepts a longer address (RFC 5321)
+const MAX_EMAIL = 254;
+
 // Trimmed and lowercased first, so the rules see what will be stored
 const email = text("Email").trim().toLowerCase().min(1, "Email is required");
 
@@ -21,9 +26,19 @@ const newPassword = text("Password")
 const token = text("Token").min(1, "Token is required").max(100, "Token is too long");
 
 const registerBody = z.object({
-    name: text("Name").trim().min(1, "Name is required"),
+    name: text("Name")
+        .trim()
+        .min(1, "Name is required")
+        .max(MAX_NAME, `Name is too long (${MAX_NAME} characters at most)`),
 
-    email: email.regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Please enter a valid email"),
+    // abort: zod checks every rule even after one failed, and this pattern
+    // needs seconds for a very long value, in which the server answers nobody
+    email: email
+        .max(MAX_EMAIL, {
+            error: `Email is too long (${MAX_EMAIL} characters at most)`,
+            abort: true
+        })
+        .regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Please enter a valid email"),
 
     password: newPassword
 });

@@ -114,6 +114,21 @@ Finish phase 2:
 - Tests: `tests/adminProducts.test.js` (62), `tests/access.test.js` (21), `tests/makeAdmin.test.js` (5), 5 new cases in two other files, and `e2e/admin-products.js`. 73 failed before the code existed, the 5 for the script couldn't start, and one was written with the code. Ten safeguards were then removed one at a time; the tests noticed nine, and the test for the tenth was improved until it did. 562 tests in all.
 - **Limits:** the audit log doesn't hold old and new values. An open cart page shows the old price until it is reloaded or the cart changes. If two admins change the same field, the last one wins. A cart can hold more than is left after the stock was lowered, so placing an order in week 5 must check again. There is no image upload.
 
+### 6. Security review
+
+- `docs/security.md` goes through the OWASP Top 10:2025: what the app does about each risk, and what is still open. It also has the rules for secrets and what to do if one leaks.
+- `middleware/https.js`: in production, a page opened with http redirects to https. The API and all changes are refused instead, because their passwords and tokens have already travelled unencrypted. The health checks still work without https.
+- `.github/dependabot.yml`: weekly pull requests for package updates that are at least 7 days old. It starts working when it is on `main`.
+- **Found by the review and fixed:**
+  - One registration with a 90 KB email stopped the whole server for 13.3 seconds, because the pattern for emails gets very slow for long input. Emails now have at most 254 characters and names 100. The same request is refused in 39 ms, and another visitor waited 16 ms meanwhile (one run on one laptop).
+  - With `smtp://`, the mail login and the reset links were sent readable if the server offered no encryption. In production such an email is now not sent.
+  - Production started with an `http://` address for links in emails, and without a proxy. Both now stop the start.
+- **Checked, nothing to fix:** `npm audit --omit=dev` finds 0 problems, the signatures of the installed packages are right, and a search of the Git history found no real secrets.
+- **Fixed on the way:** a test in `tests/shutdown.test.js` failed once before any change. It noted when the client had read the response, which on a busy computer can be after the server's exit; now it notes when the server sent it.
+- Tests: `tests/https.test.js` (14) and 7 new cases in three other files. 17 new or changed tests failed first. Ten safeguards were then removed one at a time; the tests noticed nine, and a test was added for the tenth (a form sent to a page over http). 583 tests in all.
+- The browser tests ran on a throwaway database. `cart-concurrency` failed once while another browser test ran beside it, then passed 6 of 6 alone. The cause is an older bug, now #15: a slow answer can overwrite a newer live update.
+- **Limits:** no real proxy or certificate was used, only the header a proxy sends. Live connections aren't checked for https. Successful registrations have no limit of their own (#14). Dependabot alerts and secret scanning must be switched on in GitHub's settings.
+
 ## What I learned
 
 - **A server log and an audit log answer different questions.** The first says how the app is doing, the second what people did. A shared request ID connects them.
@@ -132,6 +147,11 @@ Finish phase 2:
 - **A default can erase data.** In a zod schema for edits, a missing field with a default gets the default, and overwrites what was saved.
 - **The setup step needs a threat model too.** Safe routes don't help if the script that hands out the role trusts an address that anyone can register.
 - **Break the code to test the tests.** One test passed with its safeguard removed, because its input was refused for another reason.
+- **A slow pattern is a way to switch the server off.** Node runs all requests on one thread, so 13 seconds in one pattern are 13 seconds for everybody. Check the length first.
+- **"Checked first" isn't "stops there".** zod reports every broken rule, so it ran the slow pattern even after the length check had failed. It needs `abort: true`.
+- **"Encrypted if possible" isn't encrypted.** Whoever sits in between can make it impossible. The sender has to insist.
+- **A redirect can hide a mistake.** Sending a password over http and being redirected works, so nobody notices that it was readable.
+- **A review needs experiments.** The slow pattern looked harmless in the code; only measuring showed the 13 seconds.
 
 ## Open questions
 

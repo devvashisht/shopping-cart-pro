@@ -51,6 +51,7 @@ const schema = z
         // How many proxies (Nginx, a cloud load balancer) sit in front of the
         // app. Express then takes the client IP from X-Forwarded-For. Leave 0
         // without a proxy: anyone can send that header and fake their IP.
+        // Production needs one, for https (middleware/https.js).
         TRUST_PROXY: z.coerce.number().int().min(0).default(0),
 
         // Requests per IP per 15 minutes. Auth counts failed attempts only.
@@ -122,6 +123,25 @@ const schema = z
                 });
             }
         }
+
+        // Links in emails open accounts, and visitors on http are sent here
+        if (env.NODE_ENV === "production" && env.APP_URL?.startsWith("http://")) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["APP_URL"],
+                message: "must start with https:// in production"
+            });
+        }
+
+        // The app can't tell https from http without its proxy, and would
+        // redirect every visitor forever
+        if (env.NODE_ENV === "production" && env.TRUST_PROXY === 0) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["TRUST_PROXY"],
+                message: "must be 1 or more in production: the app needs a proxy that handles https"
+            });
+        }
     });
 
 function parseEnv(source) {
@@ -155,7 +175,8 @@ function parseEnv(source) {
         mail: Object.freeze({
             smtpUrl: env.SMTP_URL,
             from: env.MAIL_FROM ?? "My Shopping Store <shop@localhost>",
-            dir: env.MAIL_DIR
+            dir: env.MAIL_DIR,
+            requireTls: env.NODE_ENV === "production"
         }),
         mongoUri: env.MONGO_URI,
         jwt: Object.freeze({

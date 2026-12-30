@@ -25,7 +25,8 @@ describe("parseEnv", () => {
             mail: {
                 smtpUrl: undefined,
                 from: "My Shopping Store <shop@localhost>",
-                dir: "mail"
+                dir: "mail",
+                requireTls: false
             },
             mongoUri: "mongodb://127.0.0.1:27017/shop",
             jwt: { secret: "dev-secret", expiresIn: "15m" }
@@ -120,7 +121,8 @@ describe("parseEnv", () => {
         JWT_SECRET: "x".repeat(32),
         APP_URL: "https://shop.example.com",
         SMTP_URL: "smtps://user:pass@smtp.example.com",
-        MAIL_FROM: "Shop <hello@shop.example.com>"
+        MAIL_FROM: "Shop <hello@shop.example.com>",
+        TRUST_PROXY: "1"
     };
 
     test("requires a 32+ character JWT_SECRET in production only", () => {
@@ -135,13 +137,28 @@ describe("parseEnv", () => {
         expect(() => parseEnv({ ...production, [name]: "" })).toThrow(name);
     });
 
+    // Links in emails carry secrets, and visitors on http are sent there
+    test("requires https in APP_URL in production only", () => {
+        const APP_URL = "http://shop.example.com";
+
+        expect(() => parseEnv({ ...production, APP_URL })).toThrow(/APP_URL.*https/);
+        expect(parseEnv({ ...validEnv, APP_URL }).appUrl).toBe(APP_URL);
+    });
+
+    // The app speaks only http. Without knowing about the proxy in front, it
+    // would take every request for http and redirect it forever.
+    test.each([undefined, "0"])("refuses TRUST_PROXY=%s in production", (TRUST_PROXY) => {
+        expect(() => parseEnv({ ...production, TRUST_PROXY })).toThrow("TRUST_PROXY");
+    });
+
     test("reads the mail settings, and APP_URL follows PORT when it's missing", () => {
         const config = parseEnv(production);
         expect(config.appUrl).toBe("https://shop.example.com");
         expect(config.mail).toEqual({
             smtpUrl: "smtps://user:pass@smtp.example.com",
             from: "Shop <hello@shop.example.com>",
-            dir: "mail"
+            dir: "mail",
+            requireTls: true
         });
         expect(Object.isFrozen(config.mail)).toBe(true);
 
