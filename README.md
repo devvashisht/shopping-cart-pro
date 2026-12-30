@@ -85,4 +85,4 @@ There is also a [longer explanation with a diagram](docs/steps/week-04/step-05-a
 
 ---
 
-Previous: [A forgotten password no longer means a lost account](https://github.com/devvashisht/shopping-cart-pro/tree/week-04/step-04-password-reset)
+Previous: [A forgotten password no longer means a lost account](https://github.com/devvashisht/shopping-cart-pro/tree/week-04/step-04-password-reset) · Next: [One registration can no longer stop the shop](https://github.com/devvashisht/shopping-cart-pro/tree/week-04/step-06-security-review)
